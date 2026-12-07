@@ -105,6 +105,13 @@ cd ..
 ./launchd/stop-prod.sh all
 ```
 
+Docker (Linux host, single container; see `docker/README.md`):
+
+```bash
+cp docker/.env.example docker/.env   # edit credentials, uid/gid, tmux version
+docker compose -f docker/compose.yml --env-file docker/.env up -d --build
+```
+
 Production (Linux + Tailscale):
 
 ```bash
@@ -158,7 +165,7 @@ cd frontend && npm run restart
 |---|---|
 | Frontend | Next.js 15, React 19, TypeScript, MUI 7 |
 | Backend | Python, Flask 3.1, itsdangerous, gunicorn |
-| Runtime | macOS: launchd + autossh / Linux: systemd + Tailscale |
+| Runtime | macOS: launchd + autossh / Linux: systemd + Tailscale / Linux: Docker (`docker/`) |
 | External ingress | VPS Nginx, HTTPS, mTLS, CRL |
 
 ## Configuration

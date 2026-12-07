@@ -12,6 +12,7 @@
 | `frontend/` | Next.js App Router UI と backend proxy Route Handler | `frontend/app/page.tsx`, `frontend/app/pane/[paneId]/page.tsx`, `frontend/app/api/` |
 | `launchd/` | macOS LaunchAgent template、runtime file renderer、start/stop/status 操作 | `launchd/render-prod-files.sh:4-24`, `launchd/templates/`, `launchd/restart-prod.sh` |
 | `systemd/` | Linux systemd user service template、runtime file renderer、install script | `systemd/render-prod-files.sh`, `systemd/templates/`, `systemd/install.sh` |
+| `docker/` | Linux 向け Docker 実行環境（Dockerfile、compose、entrypoint、README） | `docker/Dockerfile`, `docker/compose.yml`, `docker/entrypoint.sh` |
 | `tunnel/` | autossh の dev/prod env template | `tunnel/.env.dev.example`, `tunnel/.env.prod.example` |
 | `server/` | VPS Nginx と tunnel の公開用 example 設定 | `server/nginx/tunnel.starton.jp.conf.example`, `server/tunnel.example.conf` |
 | `scripts/` | bootstrap、read-only doctor、test、monitor | `scripts/bootstrap.sh`, `scripts/doctor.sh`, `scripts/test.sh`, `scripts/monitor.sh` |

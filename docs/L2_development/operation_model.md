@@ -7,6 +7,7 @@
 - tmux。collector と action が CLI を実行する。根拠: `backend/tmux_dashboard/collectors.py:58-95`, `backend/tmux_dashboard/actions.py:9-17`
 - macOS production には autossh と macOS launchd が必要。根拠: `launchd/templates/start-tunnel-prod.sh.tmpl:10-34`, `launchd/templates/*.plist.tmpl`
 - Linux production には systemd user service が必要。根拠: `systemd/templates/`, `systemd/install.sh`
+- Linux の Docker 実行には Docker Engine と Compose plugin が必要。根拠: `docker/compose.yml`, `docker/README.md`
 
 ## 初期セットアップ
 
@@ -132,6 +133,16 @@ production endpoint:
 - autossh remote port: 既定 `10322`
 
 根拠: `launchd/templates/start-frontend-prod.sh.tmpl:28-34`, `launchd/templates/start-backend-prod.sh.tmpl:25-31`, `launchd/templates/start-tunnel-prod.sh.tmpl:21-34`
+
+### Linux (Docker)
+
+1. `cp docker/.env.example docker/.env` し、認証情報、uid/gid、tmux version を設定する。
+2. `docker compose -f docker/compose.yml --env-file docker/.env up -d --build` で起動する。
+3. process 情報・SSH 候補が必要な場合のみ `-f docker/compose.host.yml` を追加する。
+
+詳細手順: `docker/README.md`
+
+根拠: `docker/compose.yml`, `docker/compose.host.yml`, `docker/entrypoint.sh`
 
 ### Linux (systemd + Tailscale)
 

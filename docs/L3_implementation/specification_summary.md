@@ -90,6 +90,10 @@ bootstrap は既存 backend venv の作成時と実行時の Python major/minor 
 
 根拠: `systemd/templates/tmux-dashboard-backend.service.tmpl`, `systemd/templates/tmux-dashboard-frontend.service.tmpl`
 
+**Linux (Docker):** 単一 container で backend（gunicorn、container loopback `127.0.0.1:10323`）と frontend（`next start`、container 内 `0.0.0.0:4000`）を動かす。host へは `127.0.0.1:${DASHBOARD_PUBLISH_PORT:-4000}` のみ公開する。host の tmux socket directory を bind mount して host の tmux server を操作し、image には host と同一 version の tmux を build して含める。process 情報と SSH 候補は `docker/compose.host.yml`（`pid: host` / `network_mode: host`）を重ねた場合のみ取得できる。
+
+根拠: `docker/Dockerfile`, `docker/compose.yml`, `docker/compose.host.yml`, `docker/entrypoint.sh`, `docker/README.md`
+
 ## Data Model
 
 永続 database model はない。API response の中心は runtime snapshot であり、session -> windows -> panes の nested structure と network collections を持つ。

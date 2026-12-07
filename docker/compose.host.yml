@@ -1,0 +1,15 @@
+# Opt-in override: share the host PID and network namespaces so process details
+# (ps) and listening servers (lsof) reflect the host instead of the container.
+# This weakens container isolation. Use together with compose.yml:
+#   docker compose -f docker/compose.yml -f docker/compose.host.yml --env-file docker/.env up --build
+services:
+  tmux-dashboard:
+    pid: host
+    network_mode: host
+    ports: !reset []
+    environment:
+      # With host networking the frontend would otherwise listen on all host interfaces.
+      DASHBOARD_FRONTEND_HOST: 127.0.0.1
+      # Change these if the host already runs tmux-dashboard on 4000 / 10323.
+      DASHBOARD_FRONTEND_PORT: ${DASHBOARD_FRONTEND_PORT:-4000}
+      DASHBOARD_BACKEND_PORT: ${DASHBOARD_BACKEND_PORT:-10323}
