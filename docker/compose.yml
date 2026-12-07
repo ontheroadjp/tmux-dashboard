@@ -1,0 +1,27 @@
+# Run from anywhere: docker compose -f docker/compose.yml --env-file docker/.env up --build
+services:
+  tmux-dashboard:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+      args:
+        APP_UID: ${DASHBOARD_UID:-1000}
+        APP_GID: ${DASHBOARD_GID:-1000}
+        TMUX_VERSION: ${TMUX_VERSION:-3.6}
+    image: tmux-dashboard:local
+    restart: unless-stopped
+    environment:
+      DASHBOARD_AUTH_USER: ${DASHBOARD_AUTH_USER:?set DASHBOARD_AUTH_USER in docker/.env}
+      DASHBOARD_AUTH_PASSWORD: ${DASHBOARD_AUTH_PASSWORD:?set DASHBOARD_AUTH_PASSWORD in docker/.env}
+      DASHBOARD_AUTH_SECRET: ${DASHBOARD_AUTH_SECRET:?set DASHBOARD_AUTH_SECRET in docker/.env}
+      DASHBOARD_ALLOWED_ACTIONS: ${DASHBOARD_ALLOWED_ACTIONS:-all}
+    ports:
+      # Published on the host loopback only; put a reverse proxy in front for remote access.
+      - "127.0.0.1:${DASHBOARD_PUBLISH_PORT:-4000}:4000"
+    volumes:
+      # Host tmux sockets. The container user has the same uid as the host user.
+      - "${TMUX_SOCKET_DIR:-/tmp/tmux-1000}:/tmp/tmux-${DASHBOARD_UID:-1000}"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
