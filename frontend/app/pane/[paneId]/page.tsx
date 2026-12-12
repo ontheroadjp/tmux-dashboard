@@ -214,6 +214,7 @@ export default function PanePage() {
     }
 
     void runAction("send_keys", { target_pane: targetPaneId, keys: ["Enter"] });
+    setKeys("");
   }
 
   function onSendEscape() {
