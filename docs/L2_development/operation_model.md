@@ -157,6 +157,14 @@ bash systemd/install.sh
 systemctl --user start tmux-dashboard-backend tmux-dashboard-frontend
 ```
 
+> **注意**　稼働中の環境でフロントエンドを再ビルドしたら、ビルド成功後に必ずフロントエンドサービスを再起動する。
+>
+> ```bash
+> systemctl --user restart tmux-dashboard-frontend
+> ```
+>
+> 再起動を省くと、起動中の Next.js が古いビルドの JavaScript を参照し続け、Slack 通知からペイン詳細ページを開いたときに `loading...` のまま止まることがある。
+
 production endpoint:
 
 - frontend: `127.0.0.1:4000`
