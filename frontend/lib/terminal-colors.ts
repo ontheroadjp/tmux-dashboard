@@ -9,20 +9,31 @@ type TerminalText = {
   style: TerminalStyle;
 };
 
-const palette = [
+export type TerminalPalette = {
+  foreground: string | null;
+  background: string | null;
+  ansi: (string | null)[];
+};
+
+const standardAnsi = [
   "#000000", "#cd0000", "#00cd00", "#cdcd00", "#0000ee", "#cd00cd", "#00cdcd", "#e5e5e5",
   "#7f7f7f", "#ff0000", "#00ff00", "#ffff00", "#5c5cff", "#ff00ff", "#00ffff", "#ffffff",
 ];
 
-export const terminalDefaults = { color: "#e5e5e5", backgroundColor: "#000000" };
+export function terminalDefaults(palette?: TerminalPalette) {
+  return {
+    color: palette?.foreground ?? "#e5e5e5",
+    backgroundColor: palette?.background ?? "#000000",
+  };
+}
 
 function rgb(red: number, green: number, blue: number): string {
   return `rgb(${red}, ${green}, ${blue})`;
 }
 
-function indexedColor(index: number): string | undefined {
+function indexedColor(index: number, palette?: TerminalPalette): string | undefined {
   if (!isByte(index)) return undefined;
-  if (index < palette.length) return palette[index];
+  if (index < standardAnsi.length) return palette?.ansi[index] ?? standardAnsi[index];
   if (index >= 232) {
     const gray = 8 + (index - 232) * 10;
     return rgb(gray, gray, gray);
@@ -36,7 +47,8 @@ function isByte(value: number): boolean {
   return Number.isInteger(value) && value >= 0 && value <= 255;
 }
 
-export function parseTerminalColors(output: string): TerminalText[] {
+export function parseTerminalColors(output: string, palette?: TerminalPalette): TerminalText[] {
+  const defaults = terminalDefaults(palette);
   const segments: TerminalText[] = [];
   let color: string | undefined;
   let backgroundColor: string | undefined;
@@ -46,7 +58,7 @@ export function parseTerminalColors(output: string): TerminalText[] {
   function appendText(end: number) {
     if (end <= offset) return;
     const style = reverse
-      ? { color: backgroundColor ?? terminalDefaults.backgroundColor, backgroundColor: color ?? terminalDefaults.color }
+      ? { color: backgroundColor ?? defaults.backgroundColor, backgroundColor: color ?? defaults.color }
       : { color, backgroundColor };
     segments.push({ offset, text: output.slice(offset, end), style });
   }
@@ -64,7 +76,7 @@ export function parseTerminalColors(output: string): TerminalText[] {
         const mode = codes[++index];
         let value: string | undefined;
         if (mode === 5) {
-          value = indexedColor(codes[++index]);
+          value = indexedColor(codes[++index], palette);
         } else if (mode === 2) {
           const channels = codes.slice(index + 1, index + 4);
           index += 3;
@@ -87,13 +99,13 @@ export function parseTerminalColors(output: string): TerminalText[] {
       } else if (code === 49) {
         backgroundColor = undefined;
       } else if (code >= 30 && code <= 37) {
-        color = palette[code - 30];
+        color = indexedColor(code - 30, palette);
       } else if (code >= 40 && code <= 47) {
-        backgroundColor = palette[code - 40];
+        backgroundColor = indexedColor(code - 40, palette);
       } else if (code >= 90 && code <= 97) {
-        color = palette[code - 90 + 8];
+        color = indexedColor(code - 90 + 8, palette);
       } else if (code >= 100 && code <= 107) {
-        backgroundColor = palette[code - 100 + 8];
+        backgroundColor = indexedColor(code - 100 + 8, palette);
       }
     }
   }

@@ -3,7 +3,8 @@ from __future__ import annotations
 import os
 import secrets
 from dataclasses import dataclass
-from typing import Set
+from pathlib import Path
+from typing import Literal, Set
 
 
 DEFAULT_ACTIONS = {
@@ -45,8 +46,20 @@ def _parse_bool(value: str, default: bool = False) -> bool:
     return raw in {"1", "true", "yes", "on"}
 
 
-def pane_output_color_enabled() -> bool:
-    return _parse_bool(os.getenv("DASHBOARD_PANE_OUTPUT_COLOR", ""), default=True)
+def pane_output_color_mode() -> Literal["plain", "standard", "alacritty"]:
+    mode = os.getenv("DASHBOARD_PANE_OUTPUT_COLOR_MODE", "").strip().lower()
+    if mode in ("plain", "standard", "alacritty"):
+        return mode
+    legacy_color = _parse_bool(os.getenv("DASHBOARD_PANE_OUTPUT_COLOR", ""), default=True)
+    return "standard" if legacy_color else "plain"
+
+
+def alacritty_config_path() -> Path:
+    path = os.getenv("DASHBOARD_ALACRITTY_CONFIG", "").strip()
+    if path:
+        return Path(path).expanduser()
+    config_root = os.getenv("XDG_CONFIG_HOME") or Path.home() / ".config"
+    return Path(config_root) / "alacritty" / "alacritty.toml"
 
 
 def _load_env_file() -> None:

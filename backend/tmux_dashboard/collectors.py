@@ -5,7 +5,8 @@ import shutil
 import subprocess
 from typing import Any, Dict, List
 
-from .config import pane_output_color_enabled
+from .alacritty_palette import load_alacritty_palette
+from .config import alacritty_config_path, pane_output_color_mode
 
 COMMAND_TIMEOUT_SEC = 5
 SENSITIVE_PATTERNS = [
@@ -340,7 +341,12 @@ def collect_pane_detail(pane_id: str) -> Dict[str, Any] | None:
         "pane": detail["pane"],
         "output": _capture_pane_output(pane_id),
     }
-    if pane_output_color_enabled():
+    color_mode = pane_output_color_mode()
+    if color_mode == "alacritty":
+        palette = load_alacritty_palette(alacritty_config_path())
+        if palette is not None:
+            result["output_palette"] = palette
+    if color_mode != "plain":
         colored_output = _capture_pane_output(pane_id, color=True)
         if "\x1b[" in colored_output:
             result["output_ansi"] = colored_output

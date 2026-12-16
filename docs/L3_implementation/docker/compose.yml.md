@@ -9,6 +9,7 @@
 - host の tmux socket directory（`TMUX_SOCKET_DIR`）を `/tmp/tmux-<DASHBOARD_UID>` に bind mount する。これによりホストの tmux server を操作する。
 - `no-new-privileges` と `cap_drop: ALL` を適用する。
 - `DASHBOARD_PANE_OUTPUT_COLOR` の既定値は `1`。`0` でプレーンテキスト表示に切り替える。
+- モード選択の `DASHBOARD_PANE_OUTPUT_COLOR_MODE` と TOML パスの `DASHBOARD_ALACRITTY_CONFIG` もコンテナに渡す。拡張カラーを使う場合は TOML と読み込み先をコンテナから読めるようにする。
 - 実値は git 管理外の `docker/.env`（`--env-file docker/.env`）から渡す。
 
 ## compose.host.yml

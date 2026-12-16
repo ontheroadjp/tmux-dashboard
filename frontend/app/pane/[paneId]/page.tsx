@@ -418,8 +418,9 @@ export default function PanePage() {
               overflow: "auto",
               scrollBehavior: "smooth",
               "@media (prefers-reduced-motion: reduce)": { scrollBehavior: "auto" },
-              backgroundColor: detail?.output_ansi ? terminalDefaults.backgroundColor : "#FCFDFF",
-              color: detail?.output_ansi ? terminalDefaults.color : undefined,
+              ...(detail?.output_ansi || detail?.output_palette
+                ? terminalDefaults(detail.output_palette)
+                : { backgroundColor: "#FCFDFF" }),
               fontFamily: "monospace",
               fontSize: 13,
               whiteSpace: "pre-wrap",
@@ -427,7 +428,7 @@ export default function PanePage() {
             }}
           >
             {detail?.output_ansi
-              ? parseTerminalColors(detail.output_ansi).map(({ offset, text, style }) => (
+              ? parseTerminalColors(detail.output_ansi, detail.output_palette).map(({ offset, text, style }) => (
                 <span key={offset} style={style}>{text}</span>
               ))
               : detail ? detail.output || "(empty)" : "loading..."}

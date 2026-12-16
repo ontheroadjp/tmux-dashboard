@@ -1,3 +1,5 @@
+import type { TerminalPalette } from "./terminal-colors";
+
 function resolveApiBase(): string {
   const fromEnv = process.env.NEXT_PUBLIC_API_BASE?.trim();
   if (fromEnv) {
@@ -92,6 +94,7 @@ export type PaneDetail = {
   };
   output: string;
   output_ansi?: string;
+  output_palette?: TerminalPalette;
 };
 
 export async function fetchSnapshot(): Promise<Snapshot> {
@@ -135,6 +138,7 @@ export async function fetchPaneDetail(paneId: string): Promise<PaneDetail> {
     pane: json.pane,
     output: json.output,
     output_ansi: typeof json.output_ansi === "string" ? json.output_ansi : undefined,
+    output_palette: json.output_palette,
   };
 }
 
