@@ -260,7 +260,7 @@ export default function PanePage() {
     const payloadKeys = keys.trim() === "" ? [CLEAR_TERMINAL_LINE] : ["-l", keys];
     const draftRevision = draftRevisionRef.current;
     const selection = selectedPaneRef.current;
-    const sent = await runAction("send_keys", { target_pane: actionPaneId, keys: payloadKeys });
+    const sent = await runAction("send_keys", { target_pane: actionPaneId, keys: payloadKeys }, true);
     if (sent === null || selectedPaneRef.current !== selection) return;
 
     showSentInput({ kind: "send", paneId: actionPaneId, afterLoad: sent, draftRevision });
@@ -271,7 +271,7 @@ export default function PanePage() {
     if (!showFollowUp || pendingInput === null || selection.paneId !== pendingInput.paneId) return;
 
     keyboardButtonRef.current?.focus();
-    const sent = await runAction("send_keys", { target_pane: pendingInput.paneId, keys: [key] });
+    const sent = await runAction("send_keys", { target_pane: pendingInput.paneId, keys: [key] }, true);
     if (sent === null || selectedPaneRef.current !== selection) return;
 
     if (key === "Enter" && pendingInput.kind === "send" && draftRevisionRef.current === pendingInput.draftRevision) {
