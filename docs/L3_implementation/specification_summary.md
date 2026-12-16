@@ -72,7 +72,7 @@ backend base URL は `BACKEND_API_BASE` を優先し、未設定時は developme
 
 ### Pane Detail
 
-pane detail page は pane metadata/output を表示し、許可された action を選択中 pane に対して送信する。入力 focus 中は polling を抑止する。
+ペイン詳細画面は全幅の出力領域を備え、出力は独立してスクロールする。出力領域の下端にダッシュボードへ戻るボタンと最新出力へ移動するボタンがある。下部ではウィンドウとペインを切り替えられ、テキストを保持したまま入力欄とキー操作を折りたためる。許可された操作は選択中のペインへ送信し、入力欄のフォーカス中はポーリングを抑止する。
 
 根拠: `frontend/app/pane/[paneId]/page.tsx`
 
