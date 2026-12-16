@@ -17,7 +17,8 @@
 
 ## 変更履歴（git log より自動生成）
 
-- e93ee3f feat(#61): separate sending pane input from confirmation
+- c12f3af feat(#63): refine pane controls and start at the latest output
+- 89a772f feat(#61): separate sending pane input from confirmation (#62)
 - 3a5ac2d feat(#59): float pane controls over terminal output (#60)
 - ea7e00c feat(#57): expand pane output and collapse input (#58)
 - 3106998 fix: clear keys textbox after send enter
@@ -26,4 +27,3 @@
 - b4f2b84 feat: add OK quick-send button to pane detail page
 - 533b8b6 style: make quick-send buttons full-width 4-column grid
 - 84b5c07 feat: add quick-send buttons (1, 2, 3, Yes) above send key input
-- 320ddc4 style: arrange send-key and send-enter buttons side by side with double height
