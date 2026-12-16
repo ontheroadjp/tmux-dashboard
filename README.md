@@ -188,11 +188,25 @@ Git 追跡対象の template:
 - `DASHBOARD_AUTH_SECRET`（production 必須）
 - `DASHBOARD_AUTH_TOKEN_TTL_SEC`
 - `DASHBOARD_ALLOWED_ACTIONS`
-- `DASHBOARD_PANE_OUTPUT_COLOR`（既定 `1`）。プレーンテキストに切り替えるには `0` を `backend/.env.dev`、`backend/.env.prod`、または Docker の `docker/.env` に設定する。設定後はバックエンドを再起動し、Docker では Compose でコンテナを再作成する。
+- `DASHBOARD_PANE_OUTPUT_COLOR_MODE`（`plain`、`standard`、`alacritty`）
+- `DASHBOARD_PANE_OUTPUT_COLOR`（従来の設定。モードが未指定なら `0` でプレーン、`1` または未指定で標準カラー）
+- `DASHBOARD_ALACRITTY_CONFIG`（拡張カラーで読み込む TOML のパス。既定は `~/.config/alacritty/alacritty.toml`。`XDG_CONFIG_HOME` があればそちらを使用）
 - `DASHBOARD_CORS_ORIGINS`
 - `DASHBOARD_LOGIN_ATTEMPT_LIMIT`
 - `DASHBOARD_LOGIN_WINDOW_SEC`
 - `DASHBOARD_LOGIN_LOCK_SEC`
+
+### ペイン出力の配色
+
+バックエンドの環境設定に `DASHBOARD_PANE_OUTPUT_COLOR_MODE` を指定する。通常起動では `backend/.env.dev` または `backend/.env.prod` を更新してバックエンドを再起動する。Docker は [Docker の設定手順](docker/README.md)を参照する。
+
+| 値 | 表示 |
+|---|---|
+| `plain` | プレーンテキスト |
+| `standard` | ダッシュボードの標準カラー |
+| `alacritty` | Alacritty の既定の文字色・背景色と ANSI 16 色を読み取り専用で参照 |
+
+`alacritty` は TOML のインポート順と親ファイルの上書きを反映する。設定を読み込めない場合は標準カラーを使う。テーマの変更を反映するにはバックエンドを再起動する。
 
 ## API
 

@@ -109,3 +109,43 @@ def test_collect_pane_detail_includes_ansi_only_when_enabled(monkeypatch):
     assert collect_pane_detail("%42") == {
         "session": {}, "window": {}, "pane": {}, "output": "hello\n",
     }
+
+
+def test_pane_color_mode_precedence_and_legacy_fallback(monkeypatch):
+    from tmux_dashboard.config import pane_output_color_mode
+
+    monkeypatch.delenv("DASHBOARD_PANE_OUTPUT_COLOR_MODE", raising=False)
+    monkeypatch.delenv("DASHBOARD_PANE_OUTPUT_COLOR", raising=False)
+    assert pane_output_color_mode() == "standard"
+
+    monkeypatch.setenv("DASHBOARD_PANE_OUTPUT_COLOR", "0")
+    assert pane_output_color_mode() == "plain"
+    for mode in ("plain", "standard", "alacritty"):
+        monkeypatch.setenv("DASHBOARD_PANE_OUTPUT_COLOR_MODE", mode)
+        assert pane_output_color_mode() == mode
+
+
+def test_pane_detail_applies_alacritty_palette_to_unstyled_output(tmp_path, monkeypatch):
+    config = tmp_path / "alacritty.toml"
+    config.write_text('[colors.primary]\nbackground = "#242C43"\n')
+    monkeypatch.setenv("DASHBOARD_PANE_OUTPUT_COLOR_MODE", "alacritty")
+    monkeypatch.setenv("DASHBOARD_ALACRITTY_CONFIG", str(config))
+    monkeypatch.setattr(
+        "tmux_dashboard.collectors._collect_pane_meta",
+        lambda _pane_id: {"session": {}, "window": {}, "pane": {}},
+    )
+    monkeypatch.setattr(
+        "tmux_dashboard.collectors._capture_pane_output",
+        lambda *_args, **_kwargs: "unstyled\n",
+    )
+
+    detail = collect_pane_detail("%42")
+    assert detail["output"] == "unstyled\n"
+    assert "output_ansi" not in detail
+    assert detail["output_palette"]["background"] == "#242c43"
+
+    monkeypatch.setenv("DASHBOARD_ALACRITTY_CONFIG", str(tmp_path / "missing.toml"))
+    assert "output_palette" not in collect_pane_detail("%42")
+
+    monkeypatch.setenv("DASHBOARD_ALACRITTY_CONFIG", "~tmux-dashboard-test-no-user/alacritty.toml")
+    assert "output_palette" not in collect_pane_detail("%42")

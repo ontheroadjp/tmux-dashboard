@@ -1,7 +1,7 @@
 # ペイン出力の設定
 
-`pane_output_color_enabled` は共通の真偽値パーサーで `DASHBOARD_PANE_OUTPUT_COLOR` を読む。既定で有効。`0` でプレーンテキスト表示に切り替える。アプリの初期化時に既存の環境ファイル読み込みを利用する。
+`DASHBOARD_PANE_OUTPUT_COLOR_MODE` は `plain`、`standard`、`alacritty` を選択する。未指定時は従来の `DASHBOARD_PANE_OUTPUT_COLOR` を使い、既定は標準カラー。拡張カラーの TOML は `DASHBOARD_ALACRITTY_CONFIG` で指定できる。
 
 根拠コード
 
-- `backend/tmux_dashboard/config.py:38-58`
+- `backend/tmux_dashboard/config.py:49-62`

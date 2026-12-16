@@ -40,11 +40,15 @@ docker compose -f docker/compose.yml --env-file docker/.env down
 | `DASHBOARD_AUTH_USER` / `DASHBOARD_AUTH_PASSWORD` | required | login credentials |
 | `DASHBOARD_AUTH_SECRET` | required | token signing secret (the image runs with `DASHBOARD_ENV=prod`) |
 | `DASHBOARD_ALLOWED_ACTIONS` | `all` | allowed tmux actions |
-| `DASHBOARD_PANE_OUTPUT_COLOR` | `1` | Set to `0` for plain-text pane output, then run Compose `up -d` with the same env file and compose options to recreate the container. |
+| `DASHBOARD_PANE_OUTPUT_COLOR_MODE` | unset | `plain`, `standard`, or `alacritty` |
+| `DASHBOARD_PANE_OUTPUT_COLOR` | `1` | Legacy fallback if no mode is selected. Set to `0` for plain text. |
+| `DASHBOARD_ALACRITTY_CONFIG` | unset | Container path to the Alacritty TOML file when using `alacritty` mode. |
 | `DASHBOARD_UID` / `DASHBOARD_GID` | `1000` | uid/gid of the host user owning the tmux server; the container user is remapped to it at build time |
 | `TMUX_VERSION` | `3.6` | tmux release built into the image; must match the host `tmux -V` |
 | `TMUX_SOCKET_DIR` | `/tmp/tmux-1000` | host socket directory (`/tmp/tmux-<uid>`, or under `$TMUX_TMPDIR`) |
 | `DASHBOARD_PUBLISH_PORT` | `4000` | host loopback port for the web UI |
+
+For `alacritty` mode, use a Compose override to mount the host's Alacritty configuration and any imported themes read-only at paths resolvable inside the container. Set `DASHBOARD_ALACRITTY_CONFIG` to the main TOML's container path. Absolute imports need matching container paths and `~/` imports resolve under the backend user's container home. Run Compose `up -d` with the same env file and compose options to recreate the container after changing the settings.
 
 Changing `DASHBOARD_UID`, `DASHBOARD_GID` or `TMUX_VERSION` requires a rebuild (`--build`).
 

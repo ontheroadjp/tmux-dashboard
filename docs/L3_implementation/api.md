@@ -81,9 +81,9 @@ logout は backend call の成否にかかわらず cookie を削除する。bac
 }
 ```
 
-`output` はプレーンテキスト。`output_ansi` は色付きキャプチャに ANSI 制御シーケンスが含まれる場合に追加される。色付きキャプチャは `DASHBOARD_PANE_OUTPUT_COLOR=0` で無効にできる。pane が存在しない場合は 404。
+`output` はプレーンテキスト。`output_ansi` は色付きキャプチャに ANSI 制御シーケンスが含まれる場合に追加される。拡張カラーの読み取りに成功すると `output_palette` に `foreground`、`background`、`ansi`（通常色から高輝度色までの順に 16 要素）を含める。TOML で省略された要素は Alacritty の組み込み既定色で補う。pane が存在しない場合は 404。
 
-根拠: `backend/tmux_dashboard/routes.py:142-152`, `backend/tmux_dashboard/collectors.py:323-347`
+根拠: `backend/tmux_dashboard/routes.py:142-152`, `backend/tmux_dashboard/collectors.py:326-353`
 
 ## Action Request
 
