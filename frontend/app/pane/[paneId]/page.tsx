@@ -3,35 +3,26 @@
 import { FormEvent, MouseEvent as ReactMouseEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import {
-  Accordion,
-  AccordionDetails,
-  AccordionSummary,
   Alert,
-  AppBar,
-  Avatar,
   Box,
   Button,
   Card,
   CardContent,
-  Chip,
-  Container,
   CssBaseline,
   IconButton,
   Menu,
   MenuItem,
-  Paper,
   Stack,
   Tab,
   Tabs,
   TextField,
   ThemeProvider,
-  Toolbar,
   Typography,
 } from "@mui/material";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
-import TerminalIcon from "@mui/icons-material/Terminal";
-import LogoutIcon from "@mui/icons-material/Logout";
-import { API_LABEL, fetchPaneDetail, fetchSession, fetchSnapshot, logout, postAction, type PaneDetail } from "../../../lib/api";
+import ArrowBackIcon from "@mui/icons-material/ArrowBack";
+import VerticalAlignBottomIcon from "@mui/icons-material/VerticalAlignBottom";
+import { fetchPaneDetail, fetchSession, fetchSnapshot, postAction, type PaneDetail } from "../../../lib/api";
 import { dashboardTheme } from "../../../lib/theme";
 import { titleIcon } from "../../../lib/titleIcon";
 
@@ -53,20 +44,18 @@ export default function PanePage() {
 
   const [authReady, setAuthReady] = useState(false);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
-  const [currentUser, setCurrentUser] = useState("");
   const [detail, setDetail] = useState<PaneDetail | null>(null);
   const [windowPanes, setWindowPanes] = useState<PaneTab[]>([]);
   const [sessionWindows, setSessionWindows] = useState<WindowTab[]>([]);
   const [activePaneId, setActivePaneId] = useState("");
-  const [windowTitle, setWindowTitle] = useState("pane detail");
   const [windowMenuAnchorEl, setWindowMenuAnchorEl] = useState<HTMLElement | null>(null);
   const [allowedActions, setAllowedActions] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [keys, setKeys] = useState("");
   const [isKeysFocused, setIsKeysFocused] = useState(false);
-  const [paneInfoExpanded, setPaneInfoExpanded] = useState(true);
-  const keysInputRef = useRef<HTMLTextAreaElement | null>(null);
+  const [inputExpanded, setInputExpanded] = useState(true);
+  const outputRef = useRef<HTMLDivElement | null>(null);
 
   const allowed = useMemo(() => new Set(allowedActions), [allowedActions]);
 
@@ -80,7 +69,6 @@ export default function PanePage() {
       setError("");
       const [paneDetail, snapshot] = await Promise.all([fetchPaneDetail(targetPaneId), fetchSnapshot()]);
       setDetail(paneDetail);
-      setWindowTitle(paneDetail.window.name || "pane detail");
       setAllowedActions(snapshot.allowed_actions);
 
       const session = snapshot.tmux.sessions.find((item) => item.name === paneDetail.session.name);
@@ -114,7 +102,6 @@ export default function PanePage() {
       const message = e instanceof Error ? e.message : "failed to load pane";
       if (message === "unauthorized") {
         setIsAuthenticated(false);
-        setCurrentUser("");
         return;
       }
       setError(message);
@@ -130,7 +117,6 @@ export default function PanePage() {
       try {
         const session = await fetchSession();
         setIsAuthenticated(session.authenticated);
-        setCurrentUser(session.user);
       } finally {
         setAuthReady(true);
       }
@@ -184,7 +170,6 @@ export default function PanePage() {
       const message = e instanceof Error ? e.message : "action failed";
       if (message === "unauthorized") {
         setIsAuthenticated(false);
-        setCurrentUser("");
         return;
       }
       setError(message);
@@ -236,13 +221,6 @@ export default function PanePage() {
     void runAction("send_keys", { target_pane: targetPaneId, keys: ["-l", text] });
   }
 
-  async function onLogout() {
-    await logout();
-    setIsAuthenticated(false);
-    setCurrentUser("");
-    router.push("/");
-  }
-
   const tabs = useMemo(() => {
     if (windowPanes.length > 0) {
       return windowPanes;
@@ -250,7 +228,6 @@ export default function PanePage() {
     return detail ? [detail.pane] : [];
   }, [windowPanes, detail]);
 
-  const targetPaneId = activePaneId || detail?.pane.id || paneIdParam;
   const activeTabsValue = useMemo(() => {
     if (activePaneId && tabs.some((pane) => pane.id === activePaneId)) {
       return activePaneId;
@@ -263,7 +240,7 @@ export default function PanePage() {
   const activeWindowId = detail?.window.id ?? "";
   const targetWindowLabel = detail
     ? `window #${detail.window.index} ${detail.window.name || "(no name)"}`
-    : "";
+    : "Window";
   const sortedWindows = useMemo(
     () => [...sessionWindows].sort((a, b) => a.index - b.index),
     [sessionWindows]
@@ -294,7 +271,6 @@ export default function PanePage() {
       return;
     }
     setWindowPanes(nextWindow.panes);
-    setWindowTitle(nextWindow.name || "pane detail");
     setActivePaneId(nextPane.id);
     router.push(`/pane/${encodeURIComponent(nextPane.id)}`);
     void load(nextPane.id);
@@ -333,227 +309,180 @@ export default function PanePage() {
   return (
     <ThemeProvider theme={dashboardTheme}>
       <CssBaseline />
-      <Box sx={{ minHeight: "100vh", pb: 6, background: "linear-gradient(180deg, #EDF5FF 0%, #F7F9FC 65%)" }}>
-        <AppBar
-          position="static"
-          color="transparent"
-          elevation={0}
-          sx={{ borderBottom: "1px solid #D8E2EE", backgroundColor: "#edf5ff" }}
-        >
-          <Container maxWidth="xl" sx={{ minWidth: 0 }}>
-            <Toolbar sx={{ gap: 1 }}>
-              <IconButton color="primary" onClick={() => router.push("/")} aria-label="go to top">
-                <TerminalIcon />
-              </IconButton>
-              <Box sx={{ display: "flex", alignItems: "center", minWidth: 0, flexGrow: 1 }}>
-                <Typography variant="h6" component="h1" sx={{ minWidth: 0 }}>
-                  {windowTitle}
-                </Typography>
-                <IconButton
-                  size="small"
-                  onClick={openWindowMenu}
-                  aria-label="switch window"
-                  sx={{ ml: 0.25, p: 0.25, color: "text.primary", borderRadius: 1 }}
-                >
-                  <Typography variant="caption" component="span" sx={{ lineHeight: 1 }}>
-                    ▼
-                  </Typography>
-                </IconButton>
-                <Menu
-                  anchorEl={windowMenuAnchorEl}
-                  open={isWindowMenuOpen}
-                  onClose={closeWindowMenu}
-                  anchorOrigin={{ vertical: "bottom", horizontal: "left" }}
-                  transformOrigin={{ vertical: "top", horizontal: "left" }}
-                >
-                  {sortedWindows.map((window) => (
-                    <MenuItem
-                      key={window.id}
-                      selected={window.id === activeWindowId}
-                      onClick={() => handleWindowChange(window.id)}
-                    >
-                      {`#${window.index} ${window.name || "(no name)"}`}
-                    </MenuItem>
-                  ))}
-                </Menu>
-              </Box>
-              <Chip size="small" color="primary" variant="outlined" label={`API: ${API_LABEL}`} />
-              {currentUser ? <Avatar sx={{ width: 30, height: 30, bgcolor: "primary.main", fontSize: 13 }}>{currentUser.slice(0, 1).toUpperCase()}</Avatar> : null}
-              <IconButton color="primary" onClick={onLogout} aria-label="logout">
-                <LogoutIcon />
-              </IconButton>
-            </Toolbar>
-          </Container>
-        </AppBar>
+      <Box
+        component="main"
+        sx={{
+          width: "100%",
+          height: "100vh",
+          "@supports (height: 100dvh)": { height: "100dvh" },
+          display: "grid",
+          gridTemplateRows: "auto minmax(0, 1fr) auto",
+          overflow: "hidden",
+        }}
+      >
+        <Box>{error ? <Alert severity="error">{error}</Alert> : null}</Box>
+        <Box sx={{ minHeight: 0, minWidth: 0, display: "grid", gridTemplateRows: "minmax(0, 1fr) auto" }}>
+          <Box
+            ref={outputRef}
+            role="region"
+            aria-label="Pane output"
+            tabIndex={0}
+            sx={{
+              p: 1.5,
+              overflow: "auto",
+              backgroundColor: "#FCFDFF",
+              fontFamily: "monospace",
+              fontSize: 13,
+              whiteSpace: "pre-wrap",
+              overflowWrap: "anywhere",
+            }}
+          >
+            {detail ? detail.output || "(empty)" : "loading..."}
+          </Box>
+          <Stack direction="row" spacing={1} sx={{ justifyContent: "space-between", px: 1.5, py: 0.75, bgcolor: "#FCFDFF" }}>
+            <IconButton
+              aria-label="Back to dashboard"
+              onClick={() => router.push("/")}
+              sx={{ bgcolor: "action.hover" }}
+            >
+              <ArrowBackIcon />
+            </IconButton>
+            <IconButton
+              aria-label="Jump to latest output"
+              disabled={!detail}
+              onClick={() => {
+                const output = outputRef.current;
+                if (output) output.scrollTop = output.scrollHeight;
+              }}
+              sx={{ bgcolor: "action.hover" }}
+            >
+              <VerticalAlignBottomIcon />
+            </IconButton>
+          </Stack>
+        </Box>
 
-        <Container maxWidth="xl" sx={{ mt: 0, minWidth: 0 }}>
-          {error ? <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert> : null}
-
-          {!detail ? (
-            <Typography>loading...</Typography>
-          ) : (
-            <>
-              <Box
-                sx={{
-                  position: "sticky",
-                  top: 0,
-                  zIndex: (theme) => theme.zIndex.appBar,
-                  mt: 0,
-                  mb: 2,
-                  backgroundColor: "#edf5ff",
-                }}
+        {detail ? (
+          <Box
+            component="footer"
+            sx={{
+              minWidth: 0,
+              borderTop: "1px solid",
+              borderColor: "divider",
+              bgcolor: "background.paper",
+              pb: "env(safe-area-inset-bottom)",
+            }}
+          >
+            <Tabs
+              aria-label="Panes"
+              value={activeTabsValue}
+              onChange={(_, value) => handlePaneTabChange(String(value))}
+              variant="scrollable"
+              scrollButtons="auto"
+              sx={{ borderBottom: "1px solid", borderColor: "divider" }}
+            >
+              {tabs.map((pane) => (
+                <Tab
+                  key={pane.id}
+                  value={pane.id}
+                  icon={titleIcon(pane.title, { active: pane.id === activeTabsValue })}
+                  iconPosition="start"
+                  label={pane.title || pane.id}
+                  sx={{ textTransform: "none" }}
+                />
+              ))}
+            </Tabs>
+            <Stack direction="row" spacing={1} sx={{ justifyContent: "space-between", alignItems: "center", px: 1.5, py: 0.5 }}>
+              <Button
+                onClick={openWindowMenu}
+                aria-haspopup="menu"
+                aria-expanded={isWindowMenuOpen}
+                aria-controls={isWindowMenuOpen ? "pane-window-menu" : undefined}
+                endIcon={<ExpandMoreIcon sx={{ transform: "rotate(180deg)" }} />}
+                sx={{ minWidth: 0 }}
               >
-                <Tabs
-                  value={activeTabsValue}
-                  onChange={(_, value) => handlePaneTabChange(String(value))}
-                  variant="scrollable"
-                  scrollButtons="auto"
-                  sx={{ px: 1, borderBottom: "1px solid #D8E2EE" }}
-                >
-                  {tabs.map((pane) => {
-                    const isActive = pane.id === (activePaneId || detail.pane.id);
-                    return (
-                      <Tab
-                        key={pane.id}
-                        value={pane.id}
-                        icon={titleIcon(pane.title, { active: isActive })}
-                        iconPosition="start"
-                        label={pane.title || pane.id}
-                        sx={{ textTransform: "none" }}
-                      />
-                    );
-                  })}
-                </Tabs>
+                <Typography component="span" variant="inherit" noWrap>{targetWindowLabel}</Typography>
+              </Button>
+              <Menu
+                anchorEl={windowMenuAnchorEl}
+                open={isWindowMenuOpen}
+                onClose={closeWindowMenu}
+                anchorOrigin={{ vertical: "top", horizontal: "left" }}
+                transformOrigin={{ vertical: "bottom", horizontal: "left" }}
+                slotProps={{ list: { id: "pane-window-menu", "aria-label": "Switch window" } }}
+              >
+                {sortedWindows.map((window) => (
+                  <MenuItem
+                    key={window.id}
+                    selected={window.id === activeWindowId}
+                    onClick={() => handleWindowChange(window.id)}
+                  >
+                    {`#${window.index} ${window.name || "(no name)"}`}
+                  </MenuItem>
+                ))}
+              </Menu>
+              <Button
+                aria-expanded={inputExpanded}
+                aria-controls="pane-input"
+                onClick={() => setInputExpanded(!inputExpanded)}
+                endIcon={<ExpandMoreIcon sx={{ transform: inputExpanded ? "none" : "rotate(180deg)" }} />}
+                sx={{ flexShrink: 0 }}
+              >
+                {inputExpanded ? "Hide input" : "Show input"}
+              </Button>
+            </Stack>
+            <Box
+              id="pane-input"
+              hidden={!inputExpanded}
+              sx={{ px: 1.5, pb: 1.5, maxHeight: "40vh", "@supports (height: 100dvh)": { maxHeight: "40dvh" }, overflowY: "auto" }}
+            >
+              <Box sx={{ display: "grid", gridTemplateColumns: "repeat(5, minmax(0, 1fr))", gap: 1, mb: 1.5 }}>
+                {["1", "2", "3", "OK", "Yes"].map((label) => (
+                  <Button
+                    key={label}
+                    variant="outlined"
+                    size="small"
+                    disabled={!allowed.has("send_keys") || busy}
+                    onClick={() => onQuickSend(label)}
+                    sx={{ minWidth: 0, px: 0.5 }}
+                    fullWidth
+                  >
+                    {label}
+                  </Button>
+                ))}
               </Box>
 
-              <Card sx={{ minWidth: 0 }}>
-              <CardContent>
-                <Accordion
-                  expanded={paneInfoExpanded}
-                  onChange={(_, expanded) => setPaneInfoExpanded(expanded)}
-                  disableGutters
-                  sx={{
-                    mb: 2,
-                    boxShadow: "none",
-                    border: "none",
-                    background: "transparent",
-                    "&:before": { display: "none" },
+              <Stack component="form" direction="column" spacing={1} onSubmit={onSendKeys}>
+                <TextField
+                  size="small"
+                  label="keys"
+                  multiline
+                  minRows={3}
+                  maxRows={6}
+                  value={keys}
+                  onChange={(e) => setKeys(e.target.value)}
+                  onFocus={() => setIsKeysFocused(true)}
+                  onBlur={() => setIsKeysFocused(false)}
+                  slotProps={{
+                    htmlInput: {
+                      autoCapitalize: "none",
+                      autoCorrect: "off",
+                      autoComplete: "off",
+                      spellCheck: false,
+                    },
                   }}
-                >
-                  <AccordionSummary expandIcon={<ExpandMoreIcon />}>
-                    <Typography variant="h6">Pane Info</Typography>
-                  </AccordionSummary>
-                  <AccordionDetails>
-                    <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap sx={{ mb: 1 }}>
-                      <Chip label={`session ${detail.session.name}`} />
-                      <Chip label={`window #${detail.window.index} ${detail.window.name}`} />
-                      <Chip label={`pane No.${detail.pane.index}`} color="primary" />
-                      <Chip label={detail.pane.id} />
-                      {detail.pane.active ? <Chip label="active" color="primary" /> : null}
-                      <Chip label={`pid ${detail.pane.pid}`} />
-                    </Stack>
-                    <Typography variant="body2" sx={{ overflowWrap: "anywhere" }}>cmd: {detail.pane.current_command}</Typography>
-                    <Typography variant="body2" sx={{ overflowWrap: "anywhere" }}>path: {detail.pane.current_path}</Typography>
-                    <Stack direction="row" spacing={0.5} alignItems="center" sx={{ overflowWrap: "anywhere" }}>
-                      {titleIcon(detail.pane.title)}
-                      <Typography variant="body2">title: {detail.pane.title}</Typography>
-                    </Stack>
-                    {detail.pane.process.command ? <Typography variant="body2" sx={{ overflowWrap: "anywhere" }}>process: {detail.pane.process.command}</Typography> : null}
-                  </AccordionDetails>
-                </Accordion>
-
-                <Typography variant="h6" sx={{ mb: 1 }}>Current Output</Typography>
-                <Paper
-                  variant="outlined"
-                  sx={{
-                    p: 1.5,
-                    minWidth: 0,
-                    fontFamily: "monospace",
-                    fontSize: 13,
-                    whiteSpace: "pre-wrap",
-                    overflowWrap: "anywhere",
-                    wordBreak: "break-word",
-                    maxHeight: 560,
-                    overflowX: "hidden",
-                    overflowY: "auto",
-                    background: "#FCFDFF",
-                    mb: 2,
-                  }}
-                >
-                  {detail.output || "(empty)"}
-                </Paper>
-
-                <Box
-                  sx={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "baseline",
-                    gap: 2,
-                    mb: 1,
-                    flexWrap: "wrap",
-                  }}
-                >
-                  <Typography variant="body2" sx={{ overflowWrap: "anywhere" }}>
-                    target pane: <strong>{targetPaneId}</strong>
-                  </Typography>
-                  <Typography
-                    variant="body2"
-                    color="text.secondary"
-                    sx={{ ml: "auto", overflowWrap: "anywhere", textAlign: "right" }}
-                  >
-                    {targetWindowLabel}
-                  </Typography>
+                  fullWidth
+                  placeholder="Enter"
+                />
+                <Box sx={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gridTemplateRows: "1fr 1fr", gap: 1 }}>
+                  <Button type="submit" variant="contained" fullWidth disabled={!allowed.has("send_keys") || busy} sx={{ gridRow: "1 / 3" }}>send key</Button>
+                  <Button type="button" variant="outlined" fullWidth disabled={!allowed.has("send_keys") || busy} onClick={onSendEnter} sx={{ gridRow: "1 / 3" }}>send enter</Button>
+                  <Button type="button" variant="contained" color="error" fullWidth disabled={!allowed.has("send_keys") || busy} onClick={onClearPrompt}>clear</Button>
+                  <Button type="button" variant="outlined" fullWidth disabled={!allowed.has("send_keys") || busy} onClick={onSendEscape}>ESC</Button>
                 </Box>
-
-                <Box sx={{ display: "grid", gridTemplateColumns: "repeat(5, 1fr)", gap: 1, mb: 1.5 }}>
-                  {["1", "2", "3", "OK", "Yes"].map((label) => (
-                    <Button
-                      key={label}
-                      variant="outlined"
-                      size="small"
-                      disabled={!allowed.has("send_keys") || busy}
-                      onClick={() => onQuickSend(label)}
-                      fullWidth
-                    >
-                      {label}
-                    </Button>
-                  ))}
-                </Box>
-
-                <Stack component="form" direction="column" spacing={1} onSubmit={onSendKeys}>
-                  <TextField
-                    size="small"
-                    label="keys"
-                    multiline
-                    minRows={3}
-                    value={keys}
-                    onChange={(e) => setKeys(e.target.value)}
-                    onFocus={() => setIsKeysFocused(true)}
-                    onBlur={() => setIsKeysFocused(false)}
-                    inputRef={keysInputRef}
-                    slotProps={{
-                      htmlInput: {
-                        autoCapitalize: "none",
-                        autoCorrect: "off",
-                        autoComplete: "off",
-                        spellCheck: false,
-                      },
-                    }}
-                    fullWidth
-                    placeholder="Enter"
-                  />
-                  <Box sx={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gridTemplateRows: "1fr 1fr", gap: 1 }}>
-                    <Button type="submit" variant="contained" fullWidth disabled={!allowed.has("send_keys") || busy} sx={{ gridRow: "1 / 3" }}>send key</Button>
-                    <Button type="button" variant="outlined" fullWidth disabled={!allowed.has("send_keys") || busy} onClick={onSendEnter} sx={{ gridRow: "1 / 3" }}>send enter</Button>
-                    <Button type="button" variant="contained" color="error" fullWidth disabled={!allowed.has("send_keys") || busy} onClick={onClearPrompt}>clear</Button>
-                    <Button type="button" variant="outlined" fullWidth disabled={!allowed.has("send_keys") || busy} onClick={onSendEscape}>ESC</Button>
-                  </Box>
-                </Stack>
-                </CardContent>
-              </Card>
-            </>
-          )}
-        </Container>
+              </Stack>
+            </Box>
+          </Box>
+        ) : null}
       </Box>
     </ThemeProvider>
   );
