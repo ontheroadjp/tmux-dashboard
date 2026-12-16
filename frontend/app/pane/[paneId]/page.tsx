@@ -61,16 +61,33 @@ function hasSameOutputIgnoringEcho(before: string, after: string, text: string) 
   if (beforeLines.length !== afterLines.length) return false;
 
   const inputLine = after.trimEnd().split("\n").length - 1;
-  if (beforeLines.some((line, index) => index !== inputLine && line !== afterLines[index])) return false;
-
   const previous = beforeLines[inputLine];
   const current = afterLines[inputLine];
-  // capture-pane omits blank cells at the end of a prompt until input follows them.
-  if (PROMPT_END.test(previous) && current === `${previous} ${text}`) return true;
+  if (beforeLines.every((line, index) => index === inputLine || line === afterLines[index])) {
+    // capture-pane omits blank cells at the end of a prompt until input follows them.
+    if (PROMPT_END.test(previous) && current === `${previous} ${text}`) return true;
 
-  for (let offset = current.indexOf(text); offset !== -1; offset = current.indexOf(text, offset + 1)) {
-    const withoutEcho = current.slice(0, offset) + current.slice(offset + text.length);
-    if (withoutEcho === previous) return true;
+    for (let offset = current.indexOf(text); offset !== -1; offset = current.indexOf(text, offset + 1)) {
+      if (current.slice(0, offset) + current.slice(offset + text.length) === previous) return true;
+    }
+    return false;
+  }
+
+  // A short quick-send label can be split across two physical capture lines.
+  const precedingLine = inputLine - 1;
+  if (precedingLine < 0 || previous !== "") return false;
+  if (beforeLines.some((line, index) => index !== precedingLine && index !== inputLine && line !== afterLines[index])) {
+    return false;
+  }
+
+  const beforeWrap = beforeLines[precedingLine];
+  const afterWrap = afterLines[precedingLine];
+  for (let split = 1; split < text.length; split += 1) {
+    if (current !== text.slice(split)) continue;
+    const head = text.slice(0, split);
+    if (afterWrap === beforeWrap + head || (PROMPT_END.test(beforeWrap) && afterWrap === `${beforeWrap} ${head}`)) {
+      return true;
+    }
   }
   return false;
 }
@@ -93,7 +110,7 @@ export default function PanePage() {
   const [isKeysFocused, setIsKeysFocused] = useState(false);
   const [inputExpanded, setInputExpanded] = useState(false);
   const [pendingInput, setPendingInput] = useState<{ paneId: string; afterLoad: number; draftRevision: number | null } | null>(null);
-  const [quickSendCheck, setQuickSendCheck] = useState<{ selection: PaneSelection; before: string; text: string; checkAt: number } | null>(null);
+  const [quickSendCheck, setQuickSendCheck] = useState<{ selection: PaneSelection; before: string; text: string; checkAt: number; firstComparisonLoad?: number } | null>(null);
   const draftRevisionRef = useRef(0);
   const [outputLoad, setOutputLoad] = useState(0);
   const selectedPaneRef = useRef<PaneSelection>({ paneId: paneIdParam });
@@ -224,35 +241,39 @@ export default function PanePage() {
   }, [showFollowUp, pendingInput]);
 
   useEffect(() => {
-    if (!isAuthenticated || !quickSendCheck || quickSendCheck.selection.paneId !== actionPaneId) return;
+    if (!isAuthenticated || !quickSendCheck || quickSendCheck.firstComparisonLoad !== undefined) return;
+    const { selection, checkAt } = quickSendCheck;
+    if (selectedPaneRef.current !== selection) return;
 
-    let cancelled = false;
-    const { selection, before, text, checkAt } = quickSendCheck;
-    const { paneId } = selection;
-    const timer = window.setTimeout(async () => {
+    const timer = window.setTimeout(() => {
+      if (selectedPaneRef.current !== selection) return;
+
       const firstComparisonLoad = nextLoadRef.current + 1;
-      await load(paneId);
-      if (cancelled || selectedPaneRef.current !== selection) return;
-
-      setQuickSendCheck(null);
-      const refreshed = latestLoadRef.current;
-      if (refreshed?.selection !== selection || refreshed.loadId < firstComparisonLoad) return;
-      if (refreshed.paneDetail.pane.id !== paneId) return;
-      if (!hasSameOutputIgnoringEcho(before, refreshed.paneDetail.output, text)) return;
-
-      if (document.getElementById("pane-input")?.contains(document.activeElement)) {
-        keyboardButtonRef.current?.focus();
-      }
-      setIsKeysFocused(false);
-      setInputExpanded(false);
-      setPendingInput({ paneId, afterLoad: refreshed.loadId, draftRevision: null });
+      setQuickSendCheck((current) => current === quickSendCheck ? { ...current, firstComparisonLoad } : current);
+      void load(selection.paneId);
     }, Math.max(0, checkAt - performance.now()));
 
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-    };
-  }, [actionPaneId, isAuthenticated, load, quickSendCheck]);
+    return () => window.clearTimeout(timer);
+  }, [isAuthenticated, load, quickSendCheck]);
+
+  useEffect(() => {
+    if (!isAuthenticated || quickSendCheck?.firstComparisonLoad === undefined) return;
+    const { selection, before, text, firstComparisonLoad } = quickSendCheck;
+    if (selectedPaneRef.current !== selection || outputLoad < firstComparisonLoad) return;
+
+    const refreshed = latestLoadRef.current;
+    if (refreshed?.selection !== selection || refreshed.paneDetail.pane.id !== selection.paneId) return;
+
+    setQuickSendCheck(null);
+    if (!hasSameOutputIgnoringEcho(before, refreshed.paneDetail.output, text)) return;
+
+    if (document.getElementById("pane-input")?.contains(document.activeElement)) {
+      keyboardButtonRef.current?.focus();
+    }
+    setIsKeysFocused(false);
+    setInputExpanded(false);
+    setPendingInput({ paneId: selection.paneId, afterLoad: refreshed.loadId, draftRevision: null });
+  }, [isAuthenticated, outputLoad, quickSendCheck]);
 
   async function runAction(
     action: string,
