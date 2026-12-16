@@ -67,7 +67,8 @@ export default function PanePage() {
   const [keys, setKeys] = useState("");
   const [isKeysFocused, setIsKeysFocused] = useState(false);
   const [inputExpanded, setInputExpanded] = useState(false);
-  const [pendingInput, setPendingInput] = useState<{ paneId: string; afterLoad: number } | null>(null);
+  const [pendingInput, setPendingInput] = useState<{ paneId: string; afterLoad: number; draftRevision: number } | null>(null);
+  const draftRevisionRef = useRef(0);
   const [outputLoad, setOutputLoad] = useState(0);
   const selectedPaneRef = useRef(paneIdParam);
   const nextLoadRef = useRef(0);
@@ -230,23 +231,26 @@ export default function PanePage() {
     if (!actionPaneId) return;
 
     const payloadKeys = keys.trim() === "" ? [CLEAR_TERMINAL_LINE] : ["-l", keys];
+    const draftRevision = draftRevisionRef.current;
     const afterLoad = await runAction("send_keys", { target_pane: actionPaneId, keys: payloadKeys });
     if (afterLoad === null || selectedPaneRef.current !== actionPaneId) return;
 
     keyboardButtonRef.current?.focus();
     setIsKeysFocused(false);
     setInputExpanded(false);
-    setPendingInput({ paneId: actionPaneId, afterLoad });
+    setPendingInput({ paneId: actionPaneId, afterLoad, draftRevision });
   }
 
   async function finishInput(key: "Enter" | typeof CLEAR_TERMINAL_LINE) {
     if (!showFollowUp || pendingInput === null || selectedPaneRef.current !== pendingInput.paneId) return;
 
+    keyboardButtonRef.current?.focus();
     const sent = await runAction("send_keys", { target_pane: pendingInput.paneId, keys: [key] });
     if (sent === null || selectedPaneRef.current !== pendingInput.paneId) return;
 
-    if (key === "Enter") setKeys("");
-    keyboardButtonRef.current?.focus();
+    if (key === "Enter" && draftRevisionRef.current === pendingInput.draftRevision) {
+      updateDraft("");
+    }
     setPendingInput(null);
   }
 
@@ -259,8 +263,9 @@ export default function PanePage() {
     void runAction("send_keys", { target_pane: targetPaneId, keys: ["Escape"] });
   }
 
-  function onClearPrompt() {
-    setKeys("");
+  function updateDraft(value: string) {
+    draftRevisionRef.current += 1;
+    setKeys(value);
   }
 
   function onQuickSend(text: string) {
@@ -535,7 +540,7 @@ export default function PanePage() {
                       minRows={3}
                       maxRows={6}
                       value={keys}
-                      onChange={(e) => setKeys(e.target.value)}
+                      onChange={(e) => updateDraft(e.target.value)}
                       onFocus={() => setIsKeysFocused(true)}
                       onBlur={() => setIsKeysFocused(false)}
                       slotProps={{
@@ -551,7 +556,7 @@ export default function PanePage() {
                     />
                     <Box sx={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 1 }}>
                       <Button type="submit" variant="contained" fullWidth disabled={!allowed.has("send_keys") || busy}>send key</Button>
-                      <Button type="button" variant="contained" color="error" fullWidth disabled={!allowed.has("send_keys") || busy} onClick={onClearPrompt}>clear</Button>
+                      <Button type="button" variant="contained" color="error" fullWidth disabled={!allowed.has("send_keys") || busy} onClick={() => updateDraft("")}>clear</Button>
                       <Button type="button" variant="outlined" fullWidth disabled={!allowed.has("send_keys") || busy} onClick={onSendEscape}>ESC</Button>
                     </Box>
                   </Stack>
