@@ -57,8 +57,8 @@ def pane_output_color_mode() -> Literal["plain", "standard", "alacritty"]:
 def alacritty_config_path() -> Path:
     path = os.getenv("DASHBOARD_ALACRITTY_CONFIG", "").strip()
     if path:
-        return Path(path).expanduser()
-    config_root = os.getenv("XDG_CONFIG_HOME") or Path.home() / ".config"
+        return Path(path)
+    config_root = os.getenv("XDG_CONFIG_HOME") or "~/.config"
     return Path(config_root) / "alacritty" / "alacritty.toml"
 
 

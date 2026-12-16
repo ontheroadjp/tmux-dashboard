@@ -146,3 +146,6 @@ def test_pane_detail_applies_alacritty_palette_to_unstyled_output(tmp_path, monk
 
     monkeypatch.setenv("DASHBOARD_ALACRITTY_CONFIG", str(tmp_path / "missing.toml"))
     assert "output_palette" not in collect_pane_detail("%42")
+
+    monkeypatch.setenv("DASHBOARD_ALACRITTY_CONFIG", "~tmux-dashboard-test-no-user/alacritty.toml")
+    assert "output_palette" not in collect_pane_detail("%42")
