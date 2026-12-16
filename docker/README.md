@@ -40,6 +40,7 @@ docker compose -f docker/compose.yml --env-file docker/.env down
 | `DASHBOARD_AUTH_USER` / `DASHBOARD_AUTH_PASSWORD` | required | login credentials |
 | `DASHBOARD_AUTH_SECRET` | required | token signing secret (the image runs with `DASHBOARD_ENV=prod`) |
 | `DASHBOARD_ALLOWED_ACTIONS` | `all` | allowed tmux actions |
+| `DASHBOARD_PANE_OUTPUT_COLOR` | `1` | Set to `0` for plain-text pane output, then run Compose `up -d` with the same env file and compose options to recreate the container. |
 | `DASHBOARD_UID` / `DASHBOARD_GID` | `1000` | uid/gid of the host user owning the tmux server; the container user is remapped to it at build time |
 | `TMUX_VERSION` | `3.6` | tmux release built into the image; must match the host `tmux -V` |
 | `TMUX_SOCKET_DIR` | `/tmp/tmux-1000` | host socket directory (`/tmp/tmux-<uid>`, or under `$TMUX_TMPDIR`) |

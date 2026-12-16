@@ -34,7 +34,7 @@ token payload は `{"sub": user}` で、itsdangerous の timed serializer が署
 - tmux session/window/pane を tab-separated format で取得し、nested JSON を構築する。根拠: `backend/tmux_dashboard/collectors.py:58-154`
 - pane PID を `ps` で補完し、sensitive text を `[REDACTED]` へ置換する。根拠: `backend/tmux_dashboard/collectors.py:9-55`
 - `lsof` と `ps` から listening server、SSH connection、tunnel 候補を取得する。根拠: `backend/tmux_dashboard/collectors.py:157-207`
-- pane detail は direct metadata lookup を試し、失敗時は snapshot search へ fallback する。出力は直近 200 行を capture する。根拠: `backend/tmux_dashboard/collectors.py:210-336`
+- pane detail は direct metadata lookup を試し、失敗時は snapshot search へ fallback する。通常の出力と、色付き表示用の ANSI 出力を直近 200 行から取得する。色付き取得は環境設定で無効にできる。根拠: `backend/tmux_dashboard/collectors.py:212-232`, `backend/tmux_dashboard/collectors.py:323-347`
 
 ### Actions
 
@@ -72,7 +72,7 @@ backend base URL は `BACKEND_API_BASE` を優先し、未設定時は developme
 
 ### Pane Detail
 
-ペイン詳細画面の全幅の出力領域は独立してスクロールする。ペインを開くと出力の末尾から表示し、その後の定期更新では末尾に戻さない。出力に重ねた左のボタンでダッシュボードに戻り、中央のボタンで末尾へ移動し、右のキーボードボタンで下書きを保持したまま入力欄を開閉する。スクロールと開閉は動きを減らす設定に従う。下部のメニューでウィンドウを切り替えられる。許可された操作は選択中のペインへ送信し、入力欄のフォーカス中はポーリングを抑止する。Send が成功すると入力欄を閉じて出力の末尾に移動し、出力上に Send Enter と Cancelを表示する。Send Enter は Enter を送り、Cancel は空欄の Send Key と同じ Ctrl+U を送る。クイック送信の成功後は Send Enter と Closeを表示し、出力を約3秒ごとに更新する。Close はボタンを片付ける操作で、tmux へのキー送信は行わない。
+ペイン詳細画面の全幅の出力領域は独立してスクロールする。ANSI 出力がある場合は文字色と背景色を表示する。ペインを開くと出力の末尾から表示し、その後の定期更新では末尾に戻さない。出力に重ねた左のボタンでダッシュボードに戻り、中央のボタンで末尾へ移動し、右のキーボードボタンで下書きを保持したまま入力欄を開閉する。スクロールと開閉は動きを減らす設定に従う。下部のメニューでウィンドウを切り替えられる。許可された操作は選択中のペインへ送信し、入力欄のフォーカス中はポーリングを抑止する。Send が成功すると入力欄を閉じて出力の末尾に移動し、出力上に Send Enter と Cancelを表示する。Send Enter は Enter を送り、Cancel は空欄の Send Key と同じ Ctrl+U を送る。クイック送信の成功後は Send Enter と Closeを表示し、出力を約3秒ごとに更新する。Close はボタンを片付ける操作で、tmux へのキー送信は行わない。
 
 根拠: `frontend/app/pane/[paneId]/page.tsx`
 
