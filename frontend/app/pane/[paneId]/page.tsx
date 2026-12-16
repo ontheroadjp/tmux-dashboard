@@ -298,7 +298,6 @@ export default function PanePage() {
     if (!actionPaneId || detail?.pane.id !== actionPaneId) return;
 
     const selection = selectedPaneRef.current;
-    setPendingInput(null);
     const sent = await runAction("send_keys", { target_pane: actionPaneId, keys: ["-l", text] }, true);
     if (sent === null || selectedPaneRef.current !== selection) return;
 
