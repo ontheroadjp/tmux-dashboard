@@ -25,8 +25,6 @@ import { fetchPaneDetail, fetchSession, fetchSnapshot, postAction, type PaneDeta
 import { dashboardTheme } from "../../../lib/theme";
 
 const POLL_MS = 3000;
-const QUICK_SEND_CHECK_MS = 3000;
-const PROMPT_END = /[$#>%❯]$/u;
 const OUTPUT_BUTTON_SIZE = 44;
 const OUTPUT_BUTTON_INSET = 12;
 const FOLLOW_UP_ROW_HEIGHT = 44;
@@ -53,50 +51,9 @@ type WindowTab = {
   panes: PaneTab[];
 };
 
-function hasSameOutputIgnoringEcho(before: string, after: string, text: string) {
-  if (before === after) return true;
-
-  const beforeLines = before.replace(/\n$/, "").split("\n");
-  const afterLines = after.replace(/\n$/, "").split("\n");
-  const inputLine = after.trimEnd().split("\n").length - 1;
-  const previous = beforeLines[inputLine];
-  const current = afterLines[inputLine];
-
-  if (beforeLines.length === afterLines.length
-    && beforeLines.every((line, index) => index === inputLine || line === afterLines[index])) {
-    // capture-pane omits blank cells at the end of a prompt until input follows them.
-    if (PROMPT_END.test(previous) && current === `${previous} ${text}`) return true;
-
-    for (let offset = current.indexOf(text); offset !== -1; offset = current.indexOf(text, offset + 1)) {
-      if (current.slice(0, offset) + current.slice(offset + text.length) === previous) return true;
-    }
-    return false;
-  }
-
-  // A label split at the right edge can use a blank row or scroll the capture by one row.
-  const precedingLine = inputLine - 1;
-  if (precedingLine < 0) return false;
-
-  const usedBlankRow = beforeLines.length === afterLines.length
-    && previous === ""
-    && beforeLines.every((line, index) => index === precedingLine || index === inputLine || line === afterLines[index]);
-  const droppedRows = beforeLines.length + 1 - afterLines.length;
-  const scrolledOneRow = inputLine === afterLines.length - 1
-    && (droppedRows === 0 || droppedRows === 1)
-    && beforeLines.slice(droppedRows, -1).every((line, index) => line === afterLines[index]);
-  if (!usedBlankRow && !scrolledOneRow) return false;
-
-  const beforeWrap = usedBlankRow ? beforeLines[precedingLine] : beforeLines[beforeLines.length - 1];
-  const afterWrap = afterLines[precedingLine];
-  for (let split = scrolledOneRow && !usedBlankRow ? 0 : 1; split < text.length; split += 1) {
-    if (current !== text.slice(split)) continue;
-    const head = text.slice(0, split);
-    if (afterWrap === beforeWrap + head || (head && PROMPT_END.test(beforeWrap) && afterWrap === `${beforeWrap} ${head}`)) {
-      return true;
-    }
-  }
-  return false;
-}
+type PendingInput =
+  | { kind: "send"; paneId: string; afterLoad: number; draftRevision: number }
+  | { kind: "quick"; paneId: string };
 
 export default function PanePage() {
   const params = useParams<{ paneId: string }>();
@@ -115,13 +72,12 @@ export default function PanePage() {
   const [keys, setKeys] = useState("");
   const [isKeysFocused, setIsKeysFocused] = useState(false);
   const [inputExpanded, setInputExpanded] = useState(false);
-  const [pendingInput, setPendingInput] = useState<{ paneId: string; afterLoad: number; draftRevision: number | null } | null>(null);
-  const [quickSendCheck, setQuickSendCheck] = useState<{ selection: PaneSelection; before: string; text: string; checkAt: number; firstComparisonLoad?: number } | null>(null);
+  const [pendingInput, setPendingInput] = useState<PendingInput | null>(null);
   const draftRevisionRef = useRef(0);
   const [outputLoad, setOutputLoad] = useState(0);
   const selectedPaneRef = useRef<PaneSelection>({ paneId: paneIdParam });
   const nextLoadRef = useRef(0);
-  const latestLoadRef = useRef<{ selection: PaneSelection; paneDetail: PaneDetail; loadId: number } | null>(null);
+  const appliedLoadRef = useRef(0);
   const outputRef = useRef<HTMLDivElement | null>(null);
   const keyboardButtonRef = useRef<HTMLButtonElement | null>(null);
   const actionPaneId = activePaneId || detail?.pane.id || paneIdParam;
@@ -129,7 +85,7 @@ export default function PanePage() {
     && pendingInput !== null
     && pendingInput.paneId === actionPaneId
     && pendingInput.paneId === detail?.pane.id
-    && outputLoad >= pendingInput.afterLoad;
+    && (pendingInput.kind === "quick" || outputLoad >= pendingInput.afterLoad);
 
   const allowed = useMemo(() => new Set(allowedActions), [allowedActions]);
 
@@ -137,7 +93,6 @@ export default function PanePage() {
     if (selectedPaneRef.current.paneId !== paneId) {
       selectedPaneRef.current = { paneId };
       setPendingInput(null);
-      setQuickSendCheck(null);
     }
     setActivePaneId(paneId);
   }, []);
@@ -155,9 +110,9 @@ export default function PanePage() {
     try {
       setError("");
       const [paneDetail, snapshot] = await Promise.all([fetchPaneDetail(targetPaneId), fetchSnapshot()]);
-      if (selection !== selectedPaneRef.current || loadId < (latestLoadRef.current?.loadId ?? 0)) return;
+      if (selection !== selectedPaneRef.current || loadId < appliedLoadRef.current) return;
 
-      latestLoadRef.current = { selection, paneDetail, loadId };
+      appliedLoadRef.current = loadId;
       setDetail(paneDetail);
       setOutputLoad(loadId);
       setAllowedActions(snapshot.allowed_actions);
@@ -190,7 +145,7 @@ export default function PanePage() {
         selectPane(nextPaneId);
       }
     } catch (e) {
-      if (selection !== selectedPaneRef.current || loadId < (latestLoadRef.current?.loadId ?? 0)) return;
+      if (selection !== selectedPaneRef.current || loadId < appliedLoadRef.current) return;
 
       const message = e instanceof Error ? e.message : "failed to load pane";
       if (message === "unauthorized") {
@@ -246,41 +201,6 @@ export default function PanePage() {
     if (showFollowUp) scrollToLatest();
   }, [showFollowUp, pendingInput]);
 
-  useEffect(() => {
-    if (!isAuthenticated || !quickSendCheck || quickSendCheck.firstComparisonLoad !== undefined) return;
-    const { selection, checkAt } = quickSendCheck;
-    if (selectedPaneRef.current !== selection) return;
-
-    const timer = window.setTimeout(() => {
-      if (selectedPaneRef.current !== selection) return;
-
-      const firstComparisonLoad = nextLoadRef.current + 1;
-      setQuickSendCheck((current) => current === quickSendCheck ? { ...current, firstComparisonLoad } : current);
-      void load(selection.paneId);
-    }, Math.max(0, checkAt - performance.now()));
-
-    return () => window.clearTimeout(timer);
-  }, [isAuthenticated, load, quickSendCheck]);
-
-  useEffect(() => {
-    if (!isAuthenticated || quickSendCheck?.firstComparisonLoad === undefined) return;
-    const { selection, before, text, firstComparisonLoad } = quickSendCheck;
-    if (selectedPaneRef.current !== selection || outputLoad < firstComparisonLoad) return;
-
-    const refreshed = latestLoadRef.current;
-    if (refreshed?.selection !== selection || refreshed.paneDetail.pane.id !== selection.paneId) return;
-
-    setQuickSendCheck(null);
-    if (!hasSameOutputIgnoringEcho(before, refreshed.paneDetail.output, text)) return;
-
-    if (document.getElementById("pane-input")?.contains(document.activeElement)) {
-      keyboardButtonRef.current?.focus();
-    }
-    setIsKeysFocused(false);
-    setInputExpanded(false);
-    setPendingInput({ paneId: selection.paneId, afterLoad: refreshed.loadId, draftRevision: null });
-  }, [isAuthenticated, outputLoad, quickSendCheck]);
-
   async function runAction(
     action: string,
     payload: Record<string, unknown>,
@@ -300,11 +220,9 @@ export default function PanePage() {
     }
 
     try {
-      setQuickSendCheck(null);
       setBusy(true);
       setError("");
       await postAction(action, normalizedPayload);
-      const sentAt = performance.now();
       const rawTargetPaneId =
         normalizedPayload.target_pane ?? (activePaneId || detail?.pane.id || paneIdParam);
       const targetPaneId = String(rawTargetPaneId);
@@ -314,7 +232,7 @@ export default function PanePage() {
       } else {
         await load(targetPaneId);
       }
-      return { refreshAfter, sentAt };
+      return refreshAfter;
     } catch (e) {
       const message = e instanceof Error ? e.message : "action failed";
       if (message === "unauthorized") {
@@ -328,6 +246,13 @@ export default function PanePage() {
     }
   }
 
+  function showSentInput(input: PendingInput) {
+    keyboardButtonRef.current?.focus();
+    setIsKeysFocused(false);
+    setInputExpanded(false);
+    setPendingInput(input);
+  }
+
   async function onSendKeys(e: FormEvent) {
     e.preventDefault();
     if (!actionPaneId) return;
@@ -338,10 +263,7 @@ export default function PanePage() {
     const sent = await runAction("send_keys", { target_pane: actionPaneId, keys: payloadKeys });
     if (sent === null || selectedPaneRef.current !== selection) return;
 
-    keyboardButtonRef.current?.focus();
-    setIsKeysFocused(false);
-    setInputExpanded(false);
-    setPendingInput({ paneId: actionPaneId, afterLoad: sent.refreshAfter, draftRevision });
+    showSentInput({ kind: "send", paneId: actionPaneId, afterLoad: sent, draftRevision });
   }
 
   async function finishInput(key: "Enter" | typeof CLEAR_TERMINAL_LINE) {
@@ -352,7 +274,7 @@ export default function PanePage() {
     const sent = await runAction("send_keys", { target_pane: pendingInput.paneId, keys: [key] });
     if (sent === null || selectedPaneRef.current !== selection) return;
 
-    if (key === "Enter" && draftRevisionRef.current === pendingInput.draftRevision) {
+    if (key === "Enter" && pendingInput.kind === "send" && draftRevisionRef.current === pendingInput.draftRevision) {
       updateDraft("");
     }
     setPendingInput(null);
@@ -375,13 +297,12 @@ export default function PanePage() {
   async function onQuickSend(text: string) {
     if (!actionPaneId || detail?.pane.id !== actionPaneId) return;
 
-    const before = detail.output;
     const selection = selectedPaneRef.current;
     setPendingInput(null);
     const sent = await runAction("send_keys", { target_pane: actionPaneId, keys: ["-l", text] }, true);
     if (sent === null || selectedPaneRef.current !== selection) return;
 
-    setQuickSendCheck({ selection, before, text, checkAt: sent.sentAt + QUICK_SEND_CHECK_MS });
+    showSentInput({ kind: "quick", paneId: actionPaneId });
   }
 
   const activeWindowId = detail?.window.id ?? "";
@@ -490,7 +411,7 @@ export default function PanePage() {
           >
             {detail ? detail.output || "(empty)" : "loading..."}
           </Box>
-          {showFollowUp ? (
+          {showFollowUp && pendingInput ? (
             <Stack
               role="group"
               aria-label="Sent input controls"
@@ -512,15 +433,29 @@ export default function PanePage() {
               >
                 Send Enter
               </Button>
-              <Button
-                variant="contained"
-                color="error"
-                disabled={!allowed.has("send_keys") || busy}
-                onClick={() => void finishInput(CLEAR_TERMINAL_LINE)}
-                sx={{ borderRadius: 1, pointerEvents: "auto" }}
-              >
-                取り消し
-              </Button>
+              {pendingInput.kind === "quick" ? (
+                <Button
+                  variant="outlined"
+                  disabled={busy}
+                  onClick={() => {
+                    keyboardButtonRef.current?.focus();
+                    setPendingInput(null);
+                  }}
+                  sx={{ borderRadius: 1, bgcolor: "background.paper", pointerEvents: "auto" }}
+                >
+                  閉じる
+                </Button>
+              ) : (
+                <Button
+                  variant="contained"
+                  color="error"
+                  disabled={!allowed.has("send_keys") || busy}
+                  onClick={() => void finishInput(CLEAR_TERMINAL_LINE)}
+                  sx={{ borderRadius: 1, pointerEvents: "auto" }}
+                >
+                  取り消し
+                </Button>
+              )}
             </Stack>
           ) : null}
           <Box
