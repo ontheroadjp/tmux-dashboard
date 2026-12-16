@@ -26,6 +26,7 @@ import { dashboardTheme } from "../../../lib/theme";
 
 const POLL_MS = 3000;
 const QUICK_SEND_CHECK_MS = 3000;
+const PROMPT_END = /[$#>%❯]$/u;
 const OUTPUT_BUTTON_SIZE = 44;
 const OUTPUT_BUTTON_INSET = 12;
 const FOLLOW_UP_ROW_HEIGHT = 44;
@@ -63,6 +64,9 @@ function hasSameOutputIgnoringEcho(before: string, after: string, text: string) 
 
   const previous = beforeLines[inputLine];
   const current = afterLines[inputLine];
+  // capture-pane omits blank cells at the end of a prompt until input follows them.
+  if (PROMPT_END.test(previous) && current === `${previous} ${text}`) return true;
+
   for (let offset = current.indexOf(text); offset !== -1; offset = current.indexOf(text, offset + 1)) {
     const withoutEcho = current.slice(0, offset) + current.slice(offset + text.length);
     if (withoutEcho === previous) return true;
