@@ -44,6 +44,7 @@ const outputButtonSx = {
 } as const;
 
 type PaneTab = PaneDetail["pane"];
+type PaneSelection = { paneId: string };
 type WindowTab = {
   id: string;
   index: number;
@@ -92,12 +93,12 @@ export default function PanePage() {
   const [isKeysFocused, setIsKeysFocused] = useState(false);
   const [inputExpanded, setInputExpanded] = useState(false);
   const [pendingInput, setPendingInput] = useState<{ paneId: string; afterLoad: number; draftRevision: number | null } | null>(null);
-  const [quickSendCheck, setQuickSendCheck] = useState<{ paneId: string; before: string; text: string; checkAt: number } | null>(null);
+  const [quickSendCheck, setQuickSendCheck] = useState<{ selection: PaneSelection; before: string; text: string; checkAt: number } | null>(null);
   const draftRevisionRef = useRef(0);
   const [outputLoad, setOutputLoad] = useState(0);
-  const selectedPaneRef = useRef(paneIdParam);
+  const selectedPaneRef = useRef<PaneSelection>({ paneId: paneIdParam });
   const nextLoadRef = useRef(0);
-  const appliedLoadRef = useRef(0);
+  const latestLoadRef = useRef<{ selection: PaneSelection; paneDetail: PaneDetail; loadId: number } | null>(null);
   const outputRef = useRef<HTMLDivElement | null>(null);
   const keyboardButtonRef = useRef<HTMLButtonElement | null>(null);
   const actionPaneId = activePaneId || detail?.pane.id || paneIdParam;
@@ -109,21 +110,31 @@ export default function PanePage() {
 
   const allowed = useMemo(() => new Set(allowedActions), [allowedActions]);
 
+  const selectPane = useCallback((paneId: string) => {
+    if (selectedPaneRef.current.paneId !== paneId) {
+      selectedPaneRef.current = { paneId };
+      setPendingInput(null);
+      setQuickSendCheck(null);
+    }
+    setActivePaneId(paneId);
+  }, []);
+
   const load = useCallback(async (targetPaneId: string) => {
     if (!targetPaneId) {
       setError("paneId is required");
       return;
     }
 
-    if (targetPaneId !== selectedPaneRef.current) return;
+    const selection = selectedPaneRef.current;
+    if (targetPaneId !== selection.paneId) return;
 
     const loadId = ++nextLoadRef.current;
     try {
       setError("");
       const [paneDetail, snapshot] = await Promise.all([fetchPaneDetail(targetPaneId), fetchSnapshot()]);
-      if (targetPaneId !== selectedPaneRef.current || loadId < appliedLoadRef.current) return;
+      if (selection !== selectedPaneRef.current || loadId < (latestLoadRef.current?.loadId ?? 0)) return;
 
-      appliedLoadRef.current = loadId;
+      latestLoadRef.current = { selection, paneDetail, loadId };
       setDetail(paneDetail);
       setOutputLoad(loadId);
       setAllowedActions(snapshot.allowed_actions);
@@ -153,12 +164,10 @@ export default function PanePage() {
 
       if (!panes.some((pane) => pane.id === targetPaneId)) {
         const nextPaneId = panes[0]?.id ?? targetPaneId;
-        selectedPaneRef.current = nextPaneId;
-        setActivePaneId(nextPaneId);
+        selectPane(nextPaneId);
       }
-      return { paneDetail, loadId };
     } catch (e) {
-      if (targetPaneId !== selectedPaneRef.current || loadId < appliedLoadRef.current) return;
+      if (selection !== selectedPaneRef.current || loadId < (latestLoadRef.current?.loadId ?? 0)) return;
 
       const message = e instanceof Error ? e.message : "failed to load pane";
       if (message === "unauthorized") {
@@ -167,13 +176,11 @@ export default function PanePage() {
       }
       setError(message);
     }
-  }, []);
+  }, [selectPane]);
 
   useEffect(() => {
-    setQuickSendCheck(null);
-    selectedPaneRef.current = paneIdParam;
-    setActivePaneId(paneIdParam);
-  }, [paneIdParam]);
+    selectPane(paneIdParam);
+  }, [paneIdParam, selectPane]);
 
   useEffect(() => {
     async function checkSession() {
@@ -217,16 +224,20 @@ export default function PanePage() {
   }, [showFollowUp, pendingInput]);
 
   useEffect(() => {
-    if (!isAuthenticated || !quickSendCheck || quickSendCheck.paneId !== actionPaneId) return;
+    if (!isAuthenticated || !quickSendCheck || quickSendCheck.selection.paneId !== actionPaneId) return;
 
     let cancelled = false;
-    const { paneId, before, text, checkAt } = quickSendCheck;
+    const { selection, before, text, checkAt } = quickSendCheck;
+    const { paneId } = selection;
     const timer = window.setTimeout(async () => {
-      const refreshed = await load(paneId);
-      if (cancelled || selectedPaneRef.current !== paneId) return;
+      const firstComparisonLoad = nextLoadRef.current + 1;
+      await load(paneId);
+      if (cancelled || selectedPaneRef.current !== selection) return;
 
       setQuickSendCheck(null);
-      if (!refreshed || refreshed.paneDetail.pane.id !== paneId) return;
+      const refreshed = latestLoadRef.current;
+      if (refreshed?.selection !== selection || refreshed.loadId < firstComparisonLoad) return;
+      if (refreshed.paneDetail.pane.id !== paneId) return;
       if (!hasSameOutputIgnoringEcho(before, refreshed.paneDetail.output, text)) return;
 
       if (document.getElementById("pane-input")?.contains(document.activeElement)) {
@@ -296,8 +307,9 @@ export default function PanePage() {
 
     const payloadKeys = keys.trim() === "" ? [CLEAR_TERMINAL_LINE] : ["-l", keys];
     const draftRevision = draftRevisionRef.current;
+    const selection = selectedPaneRef.current;
     const sent = await runAction("send_keys", { target_pane: actionPaneId, keys: payloadKeys });
-    if (sent === null || selectedPaneRef.current !== actionPaneId) return;
+    if (sent === null || selectedPaneRef.current !== selection) return;
 
     keyboardButtonRef.current?.focus();
     setIsKeysFocused(false);
@@ -306,11 +318,12 @@ export default function PanePage() {
   }
 
   async function finishInput(key: "Enter" | typeof CLEAR_TERMINAL_LINE) {
-    if (!showFollowUp || pendingInput === null || selectedPaneRef.current !== pendingInput.paneId) return;
+    const selection = selectedPaneRef.current;
+    if (!showFollowUp || pendingInput === null || selection.paneId !== pendingInput.paneId) return;
 
     keyboardButtonRef.current?.focus();
     const sent = await runAction("send_keys", { target_pane: pendingInput.paneId, keys: [key] });
-    if (sent === null || selectedPaneRef.current !== pendingInput.paneId) return;
+    if (sent === null || selectedPaneRef.current !== selection) return;
 
     if (key === "Enter" && draftRevisionRef.current === pendingInput.draftRevision) {
       updateDraft("");
@@ -336,11 +349,12 @@ export default function PanePage() {
     if (!actionPaneId || detail?.pane.id !== actionPaneId) return;
 
     const before = detail.output;
+    const selection = selectedPaneRef.current;
     setPendingInput(null);
     const sent = await runAction("send_keys", { target_pane: actionPaneId, keys: ["-l", text] }, true);
-    if (sent === null || selectedPaneRef.current !== actionPaneId) return;
+    if (sent === null || selectedPaneRef.current !== selection) return;
 
-    setQuickSendCheck({ paneId: actionPaneId, before, text, checkAt: sent.sentAt + QUICK_SEND_CHECK_MS });
+    setQuickSendCheck({ selection, before, text, checkAt: sent.sentAt + QUICK_SEND_CHECK_MS });
   }
 
   const activeWindowId = detail?.window.id ?? "";
@@ -378,10 +392,7 @@ export default function PanePage() {
     if (!nextPane) {
       return;
     }
-    setPendingInput(null);
-    setQuickSendCheck(null);
-    selectedPaneRef.current = nextPane.id;
-    setActivePaneId(nextPane.id);
+    selectPane(nextPane.id);
     router.push(`/pane/${encodeURIComponent(nextPane.id)}`);
     void load(nextPane.id);
   }
