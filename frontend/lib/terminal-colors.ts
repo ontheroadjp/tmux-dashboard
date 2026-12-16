@@ -60,7 +60,7 @@ export function parseTerminalColors(output: string): TerminalText[] {
     const codes = match[1].split(";").map(Number);
     for (let index = 0; index < codes.length; index += 1) {
       const code = codes[index];
-      if (code === 38 || code === 48) {
+      if (code === 38 || code === 48 || code === 58) {
         const mode = codes[++index];
         let value: string | undefined;
         if (mode === 5) {
@@ -74,7 +74,7 @@ export function parseTerminalColors(output: string): TerminalText[] {
         }
         if (value !== undefined) {
           if (code === 38) color = value;
-          else backgroundColor = value;
+          else if (code === 48) backgroundColor = value;
         }
       } else if (code === 0) {
         color = undefined;

@@ -4,5 +4,5 @@
 
 根拠コード
 
-- `backend/tmux_dashboard/collectors.py:212-232
+- `backend/tmux_dashboard/collectors.py:212-232`
 - `backend/tmux_dashboard/collectors.py:323-347`
