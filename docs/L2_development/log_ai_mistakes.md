@@ -129,3 +129,63 @@ impact: 親ディレクトリを作成して承認範囲の検証を再実行
 preventable_by: none
 improvement: 承認ファイルの親ディレクトリを用意してから書き込む。
 status: open
+
+### 2026-12-16-06 送信先と表示中のペインがずれる経路があった
+date: 2026-12-16
+agent: 親
+workflow: task
+step: task Phase 3 レビュー1回目
+issue_pr: "#61 / PR #62"
+category: other
+detected_by: reviewer
+what_happened: ペイン切り替え前の取得結果が遅れて届く場合や、送信後の取得が失敗した場合も、表示された出力と確定先の一致を確認せずに確定ボタンを表示していた。
+root_cause: 文脈不足
+impact: 対象ペインと取得結果を照合する修正とブラウザー再検証
+preventable_by: none
+improvement: ペイン切り替え時の応答順序と送信直後の出力取得失敗を検証する。
+status: addressed(#61)
+
+### 2026-12-16-07 Send Enter で後から編集した下書きも消えた
+date: 2026-12-16
+agent: 親
+workflow: task
+step: task Phase 3 レビュー2回目
+issue_pr: "#61 / PR #62"
+category: other
+detected_by: reviewer
+what_happened: 送信後に作成した下書きが、前の入力に対する Send Enter で消える経路があった。
+root_cause: 文脈不足
+impact: 送信時の下書きの版を確認する修正とブラウザー再検証
+preventable_by: none
+improvement: 確定前の入力欄再開と下書き変更を組み合わせて確認する。
+status: addressed(#61)
+
+### 2026-12-16-08 クイック送信後に Enter を送れない経路が残った
+date: 2026-12-16
+agent: 親
+workflow: task
+step: task Phase 3 レビュー3回目
+issue_pr: "#61 / PR #62"
+category: other
+detected_by: reviewer
+what_happened: クイック送信後は Send Enter が表示されず、空欄で通常の Send を押すと既存仕様の Ctrl+U が送られて行が消える。停止記録「2026-12-16-01 クイック送信の回帰がレビュー上限で残った」を参照。
+root_cause: 文脈不足
+impact: PR のマージと本番反映を停止
+preventable_by: none
+improvement: 旧 Send Enter を取り除く際に、その前段でキーを送るすべての導線を調べ、クイック送信から Enter までを検証する。
+status: open
+
+### 2026-12-16-09 ブラウザー検証が DOM 要素を値として取得した
+date: 2026-12-16
+agent: 親
+workflow: task
+step: task Phase 3 修正後検証
+issue_pr: "#61 / PR #62"
+category: tool_misuse
+detected_by: self
+what_happened: 下書きのブラウザー検証で表示待ちの述語が DOM 要素を返し、DevTools の値変換でエラーになった。
+root_cause: 文脈不足
+impact: 一時検証スクリプトの述語を修正し、再実行
+preventable_by: none
+improvement: 表示待ちの述語は真偽値を返す。
+status: addressed(#61)
