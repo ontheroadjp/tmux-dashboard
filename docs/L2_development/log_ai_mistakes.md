@@ -114,3 +114,168 @@ impact: 一時検証スクリプトの修正と再実行
 preventable_by: none
 improvement: 切り替え先の URL、メニューの閉鎖、入力欄とボタンの操作可能状態を確認してから押す。
 status: open
+
+### 2026-12-16-05 承認ファイルの親ディレクトリが存在しなかった
+date: 2026-12-16
+agent: 親
+workflow: task
+step: task Phase 1 Step 2
+issue_pr: "#61"
+category: tool_misuse
+detected_by: self
+what_happened: session-approved の親ディレクトリが存在する前提でファイルをコピーし、コピーが失敗した。
+root_cause: 文脈不足
+impact: 親ディレクトリを作成して承認範囲の検証を再実行
+preventable_by: none
+improvement: 承認ファイルの親ディレクトリを用意してから書き込む。
+status: open
+
+### 2026-12-16-06 送信先と表示中のペインがずれる経路があった
+date: 2026-12-16
+agent: 親
+workflow: task
+step: task Phase 3 レビュー1回目
+issue_pr: "#61 / PR #62"
+category: other
+detected_by: reviewer
+what_happened: ペイン切り替え前の取得結果が遅れて届く場合や、送信後の取得が失敗した場合も、表示された出力と確定先の一致を確認せずに確定ボタンを表示していた。
+root_cause: 文脈不足
+impact: 対象ペインと取得結果を照合する修正とブラウザー再検証
+preventable_by: none
+improvement: ペイン切り替え時の応答順序と送信直後の出力取得失敗を検証する。
+status: addressed(#61)
+
+### 2026-12-16-07 Send Enter で後から編集した下書きも消えた
+date: 2026-12-16
+agent: 親
+workflow: task
+step: task Phase 3 レビュー2回目
+issue_pr: "#61 / PR #62"
+category: other
+detected_by: reviewer
+what_happened: 送信後に作成した下書きが、前の入力に対する Send Enter で消える経路があった。
+root_cause: 文脈不足
+impact: 送信時の下書きの版を確認する修正とブラウザー再検証
+preventable_by: none
+improvement: 確定前の入力欄再開と下書き変更を組み合わせて確認する。
+status: addressed(#61)
+
+### 2026-12-16-08 クイック送信後に Enter を送れない経路が残った
+date: 2026-12-16
+agent: 親
+workflow: task
+step: task Phase 3 レビュー3回目
+issue_pr: "#61 / PR #62"
+category: other
+detected_by: reviewer
+what_happened: クイック送信後は Send Enter が表示されず、空欄で通常の Send を押すと既存仕様の Ctrl+U が送られて行が消える。停止記録「2026-12-16-01 クイック送信の回帰がレビュー上限で残った」を参照。
+root_cause: 文脈不足
+impact: PR のマージと本番反映を停止
+preventable_by: none
+improvement: 旧 Send Enter を取り除く際に、その前段でキーを送るすべての導線を調べ、クイック送信から Enter までを検証する。
+status: open
+
+### 2026-12-16-09 ブラウザー検証が DOM 要素を値として取得した
+date: 2026-12-16
+agent: 親
+workflow: task
+step: task Phase 3 修正後検証
+issue_pr: "#61 / PR #62"
+category: tool_misuse
+detected_by: self
+what_happened: 下書きのブラウザー検証で表示待ちの述語が DOM 要素を返し、DevTools の値変換でエラーになった。
+root_cause: 文脈不足
+impact: 一時検証スクリプトの述語を修正し、再実行
+preventable_by: none
+improvement: 表示待ちの述語は真偽値を返す。
+status: addressed(#61)
+
+### 2026-12-16-10 クイック送信の比較タイマーが初回取得に依存した
+date: 2026-12-16
+agent: 親
+workflow: task
+step: task Phase 3 再開後レビュー1回目
+issue_pr: "#61 / PR #62"
+category: other
+detected_by: reviewer
+what_happened: クイック送信後の最初の取得が遅いと3秒後の比較開始も遅れ、比較で送信文字に加えて任意の行末空白を除外していた。
+root_cause: 文脈不足
+impact: 初回取得と比較タイマーを分離し、比較条件を修正
+preventable_by: none
+improvement: 初回取得を遅らせるケースと、送信文字以外の差分をブラウザーで確認する。
+status: addressed(#61)
+
+### 2026-12-16-11 プロンプト末尾の空白を含むエコーを識別できなかった
+date: 2026-12-16
+agent: 親
+workflow: task
+step: task Phase 3 再開後レビュー2回目
+issue_pr: "#61 / PR #62"
+category: other
+detected_by: reviewer
+what_happened: tmux が入力前に省略するプロンプト末尾の空白を、文字入力後の出力変化と判定した。
+root_cause: 文脈不足
+impact: 一般的なプロンプトの末尾空白を扱う条件を追加
+preventable_by: none
+improvement: 比較ケースを実際の tmux キャプチャと照合する。
+status: addressed(#61)
+
+### 2026-12-16-12 定期取得が比較用取得を追い越すと判定が失われた
+date: 2026-12-16
+agent: 親
+workflow: task
+step: task Phase 3 再開後レビュー3回目
+issue_pr: "#61 / PR #62"
+category: other
+detected_by: reviewer
+what_happened: 後発の定期取得が先に完了すると、比較用取得が描画順序の判定で破棄され、同じ出力でも確定・取り消しが表示されない。停止記録「2026-12-16-02 クイック送信の取得競合がレビュー上限で残った」を参照。
+root_cause: 文脈不足
+impact: マージと本番反映を停止
+preventable_by: none
+improvement: 描画への反映と出力の比較を分離し、取得完了順を逆転させて検証する。
+status: open
+
+### 2026-12-16-13 後発の取得が成功しても保留中の比較を待った
+date: 2026-12-16
+agent: 親
+workflow: task
+step: task Phase 3 再開後レビュー1回目
+issue_pr: "#61 / PR #62"
+category: other
+detected_by: reviewer
+what_happened: 比較用の取得を待っていたため、新しい定期取得が成功しても比較用の取得が保留中は確定・取り消しが表示されなかった。
+root_cause: 文脈不足
+impact: 完了した取得を判定に使う修正とブラウザー再検証
+preventable_by: none
+improvement: 比較用取得を保留したまま定期取得を完了させて検証する。
+status: addressed(#61)
+
+### 2026-12-16-14 末尾の折り返しによるスクロールを判定できなかった
+date: 2026-12-16
+agent: 親
+workflow: task
+step: task Phase 3 再開後レビュー2回目
+issue_pr: "#61 / PR #62"
+category: other
+detected_by: reviewer
+what_happened: 折り返し先の空行がないとき、1行スクロールでキャプチャの行境界が変化したケースを判定できなかった。
+root_cause: 文脈不足
+impact: キャプチャ境界の移動に対応する修正と検証
+preventable_by: none
+improvement: 履歴上限の前後で tmux の実際の出力を採取して検証する。
+status: addressed(#61)
+
+### 2026-12-16-15 同じ内容の行が並ぶと折り返し判定に進まなかった
+date: 2026-12-16
+agent: 親
+workflow: task
+step: task Phase 3 再開後レビュー3回目
+issue_pr: "#61 / PR #62"
+category: other
+detected_by: reviewer
+what_happened: スクロールで押し出された行と新しい折り返し行が偶然一致したケースでは、単一行の判定が失敗すると折り返し判定へ進まなかった。停止記録「2026-12-16-03 同じ行が続く折り返しケースがレビュー上限で残った」を参照。
+root_cause: 文脈不足
+impact: マージと本番反映を停止
+preventable_by: none
+improvement: 単一行でエコーを確定できなかった場合も折り返しを照合し、同一内容の行を含むキャプチャで検証する。
+status: open

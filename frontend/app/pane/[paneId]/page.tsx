@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, MouseEvent as ReactMouseEvent, useEffect, useMemo, useRef, useState } from "react";
+import { FormEvent, MouseEvent as ReactMouseEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import {
   Alert,
@@ -27,6 +27,8 @@ import { dashboardTheme } from "../../../lib/theme";
 const POLL_MS = 3000;
 const OUTPUT_BUTTON_SIZE = 44;
 const OUTPUT_BUTTON_INSET = 12;
+const FOLLOW_UP_ROW_HEIGHT = 44;
+const CLEAR_TERMINAL_LINE = "C-u";
 
 const outputButtonSx = {
   width: OUTPUT_BUTTON_SIZE,
@@ -40,6 +42,7 @@ const outputButtonSx = {
 } as const;
 
 type PaneTab = PaneDetail["pane"];
+type PaneSelection = { paneId: string };
 type WindowTab = {
   id: string;
   index: number;
@@ -47,6 +50,10 @@ type WindowTab = {
   active: boolean;
   panes: PaneTab[];
 };
+
+type PendingInput =
+  | { kind: "send"; paneId: string; afterLoad: number; draftRevision: number }
+  | { kind: "quick"; paneId: string };
 
 export default function PanePage() {
   const params = useParams<{ paneId: string }>();
@@ -65,20 +72,49 @@ export default function PanePage() {
   const [keys, setKeys] = useState("");
   const [isKeysFocused, setIsKeysFocused] = useState(false);
   const [inputExpanded, setInputExpanded] = useState(false);
+  const [pendingInput, setPendingInput] = useState<PendingInput | null>(null);
+  const draftRevisionRef = useRef(0);
+  const [outputLoad, setOutputLoad] = useState(0);
+  const selectedPaneRef = useRef<PaneSelection>({ paneId: paneIdParam });
+  const nextLoadRef = useRef(0);
+  const appliedLoadRef = useRef(0);
   const outputRef = useRef<HTMLDivElement | null>(null);
+  const keyboardButtonRef = useRef<HTMLButtonElement | null>(null);
+  const actionPaneId = activePaneId || detail?.pane.id || paneIdParam;
+  const showFollowUp = !inputExpanded
+    && pendingInput !== null
+    && pendingInput.paneId === actionPaneId
+    && pendingInput.paneId === detail?.pane.id
+    && (pendingInput.kind === "quick" || outputLoad >= pendingInput.afterLoad);
 
   const allowed = useMemo(() => new Set(allowedActions), [allowedActions]);
 
-  async function load(targetPaneId: string) {
+  const selectPane = useCallback((paneId: string) => {
+    if (selectedPaneRef.current.paneId !== paneId) {
+      selectedPaneRef.current = { paneId };
+      setPendingInput(null);
+    }
+    setActivePaneId(paneId);
+  }, []);
+
+  const load = useCallback(async (targetPaneId: string) => {
     if (!targetPaneId) {
       setError("paneId is required");
       return;
     }
 
+    const selection = selectedPaneRef.current;
+    if (targetPaneId !== selection.paneId) return;
+
+    const loadId = ++nextLoadRef.current;
     try {
       setError("");
       const [paneDetail, snapshot] = await Promise.all([fetchPaneDetail(targetPaneId), fetchSnapshot()]);
+      if (selection !== selectedPaneRef.current || loadId < appliedLoadRef.current) return;
+
+      appliedLoadRef.current = loadId;
       setDetail(paneDetail);
+      setOutputLoad(loadId);
       setAllowedActions(snapshot.allowed_actions);
 
       const session = snapshot.tmux.sessions.find((item) => item.name === paneDetail.session.name);
@@ -105,9 +141,12 @@ export default function PanePage() {
       const panes = currentWindow?.panes ?? [paneDetail.pane];
 
       if (!panes.some((pane) => pane.id === targetPaneId)) {
-        setActivePaneId(panes[0]?.id ?? targetPaneId);
+        const nextPaneId = panes[0]?.id ?? targetPaneId;
+        selectPane(nextPaneId);
       }
     } catch (e) {
+      if (selection !== selectedPaneRef.current || loadId < appliedLoadRef.current) return;
+
       const message = e instanceof Error ? e.message : "failed to load pane";
       if (message === "unauthorized") {
         setIsAuthenticated(false);
@@ -115,11 +154,11 @@ export default function PanePage() {
       }
       setError(message);
     }
-  }
+  }, [selectPane]);
 
   useEffect(() => {
-    setActivePaneId(paneIdParam);
-  }, [paneIdParam]);
+    selectPane(paneIdParam);
+  }, [paneIdParam, selectPane]);
 
   useEffect(() => {
     async function checkSession() {
@@ -151,9 +190,22 @@ export default function PanePage() {
     }, POLL_MS);
 
     return () => window.clearInterval(timer);
-  }, [isAuthenticated, activePaneId, paneIdParam, isKeysFocused]);
+  }, [isAuthenticated, activePaneId, paneIdParam, isKeysFocused, load]);
 
-  async function runAction(action: string, payload: Record<string, unknown>) {
+  function scrollToLatest() {
+    const output = outputRef.current;
+    output?.scrollTo({ top: output.scrollHeight });
+  }
+
+  useEffect(() => {
+    if (showFollowUp) scrollToLatest();
+  }, [showFollowUp, pendingInput]);
+
+  async function runAction(
+    action: string,
+    payload: Record<string, unknown>,
+    refreshInBackground = false
+  ) {
     const resolvedTargetPaneId = String(
       payload.target_pane ?? (activePaneId || detail?.pane.id || paneIdParam || "")
     ).trim();
@@ -164,7 +216,7 @@ export default function PanePage() {
 
     if (action === "send_keys" && !resolvedTargetPaneId) {
       setError("target pane is unavailable");
-      return;
+      return null;
     }
 
     try {
@@ -174,41 +226,58 @@ export default function PanePage() {
       const rawTargetPaneId =
         normalizedPayload.target_pane ?? (activePaneId || detail?.pane.id || paneIdParam);
       const targetPaneId = String(rawTargetPaneId);
-      await load(targetPaneId);
+      const refreshAfter = nextLoadRef.current + 1;
+      if (refreshInBackground) {
+        void load(targetPaneId);
+      } else {
+        await load(targetPaneId);
+      }
+      return refreshAfter;
     } catch (e) {
       const message = e instanceof Error ? e.message : "action failed";
       if (message === "unauthorized") {
         setIsAuthenticated(false);
-        return;
+        return null;
       }
       setError(message);
+      return null;
     } finally {
       setBusy(false);
     }
   }
 
-  function onSendKeys(e: FormEvent) {
-    e.preventDefault();
-    const targetPaneId = activePaneId || detail?.pane.id || paneIdParam;
-    if (!targetPaneId) {
-      return;
-    }
-
-    const payloadKeys =
-      keys.trim() === ""
-        ? ["C-u"]
-        : ["-l", keys];
-    void runAction("send_keys", { target_pane: targetPaneId, keys: payloadKeys });
+  function showSentInput(input: PendingInput) {
+    keyboardButtonRef.current?.focus();
+    setIsKeysFocused(false);
+    setInputExpanded(false);
+    setPendingInput(input);
   }
 
-  function onSendEnter() {
-    const targetPaneId = activePaneId || detail?.pane.id || paneIdParam;
-    if (!targetPaneId) {
-      return;
-    }
+  async function onSendKeys(e: FormEvent) {
+    e.preventDefault();
+    if (!actionPaneId) return;
 
-    void runAction("send_keys", { target_pane: targetPaneId, keys: ["Enter"] });
-    setKeys("");
+    const payloadKeys = keys.trim() === "" ? [CLEAR_TERMINAL_LINE] : ["-l", keys];
+    const draftRevision = draftRevisionRef.current;
+    const selection = selectedPaneRef.current;
+    const sent = await runAction("send_keys", { target_pane: actionPaneId, keys: payloadKeys }, true);
+    if (sent === null || selectedPaneRef.current !== selection) return;
+
+    showSentInput({ kind: "send", paneId: actionPaneId, afterLoad: sent, draftRevision });
+  }
+
+  async function finishInput(key: "Enter" | typeof CLEAR_TERMINAL_LINE) {
+    const selection = selectedPaneRef.current;
+    if (!showFollowUp || pendingInput === null || selection.paneId !== pendingInput.paneId) return;
+
+    keyboardButtonRef.current?.focus();
+    const sent = await runAction("send_keys", { target_pane: pendingInput.paneId, keys: [key] }, true);
+    if (sent === null || selectedPaneRef.current !== selection) return;
+
+    if (key === "Enter" && pendingInput.kind === "send" && draftRevisionRef.current === pendingInput.draftRevision) {
+      updateDraft("");
+    }
+    setPendingInput(null);
   }
 
   function onSendEscape() {
@@ -220,14 +289,19 @@ export default function PanePage() {
     void runAction("send_keys", { target_pane: targetPaneId, keys: ["Escape"] });
   }
 
-  function onClearPrompt() {
-    setKeys("");
+  function updateDraft(value: string) {
+    draftRevisionRef.current += 1;
+    setKeys(value);
   }
 
-  function onQuickSend(text: string) {
-    const targetPaneId = activePaneId || detail?.pane.id || paneIdParam;
-    if (!targetPaneId) return;
-    void runAction("send_keys", { target_pane: targetPaneId, keys: ["-l", text] });
+  async function onQuickSend(text: string) {
+    if (!actionPaneId || detail?.pane.id !== actionPaneId) return;
+
+    const selection = selectedPaneRef.current;
+    const sent = await runAction("send_keys", { target_pane: actionPaneId, keys: ["-l", text] }, true);
+    if (sent === null || selectedPaneRef.current !== selection) return;
+
+    showSentInput({ kind: "quick", paneId: actionPaneId });
   }
 
   const activeWindowId = detail?.window.id ?? "";
@@ -265,7 +339,7 @@ export default function PanePage() {
     if (!nextPane) {
       return;
     }
-    setActivePaneId(nextPane.id);
+    selectPane(nextPane.id);
     router.push(`/pane/${encodeURIComponent(nextPane.id)}`);
     void load(nextPane.id);
   }
@@ -323,7 +397,7 @@ export default function PanePage() {
             tabIndex={0}
             sx={{
               p: 1.5,
-              paddingBottom: `${OUTPUT_BUTTON_SIZE + 2 * OUTPUT_BUTTON_INSET}px`,
+              paddingBottom: `${OUTPUT_BUTTON_SIZE + 2 * OUTPUT_BUTTON_INSET + (showFollowUp ? FOLLOW_UP_ROW_HEIGHT : 0)}px`,
               overflow: "auto",
               scrollBehavior: "smooth",
               "@media (prefers-reduced-motion: reduce)": { scrollBehavior: "auto" },
@@ -336,6 +410,53 @@ export default function PanePage() {
           >
             {detail ? detail.output || "(empty)" : "loading..."}
           </Box>
+          {showFollowUp && pendingInput ? (
+            <Stack
+              role="group"
+              aria-label="Sent input controls"
+              direction="row"
+              spacing={1}
+              sx={{
+                position: "absolute",
+                bottom: `${OUTPUT_BUTTON_SIZE + OUTPUT_BUTTON_INSET + 8}px`,
+                insetInline: `${OUTPUT_BUTTON_INSET}px`,
+                justifyContent: "center",
+                pointerEvents: "none",
+              }}
+            >
+              <Button
+                variant="contained"
+                disabled={!allowed.has("send_keys") || busy}
+                onClick={() => void finishInput("Enter")}
+                sx={{ borderRadius: 1, pointerEvents: "auto" }}
+              >
+                Send Enter
+              </Button>
+              {pendingInput.kind === "quick" ? (
+                <Button
+                  variant="outlined"
+                  disabled={busy}
+                  onClick={() => {
+                    keyboardButtonRef.current?.focus();
+                    setPendingInput(null);
+                  }}
+                  sx={{ borderRadius: 1, bgcolor: "background.paper", pointerEvents: "auto" }}
+                >
+                  閉じる
+                </Button>
+              ) : (
+                <Button
+                  variant="contained"
+                  color="error"
+                  disabled={!allowed.has("send_keys") || busy}
+                  onClick={() => void finishInput(CLEAR_TERMINAL_LINE)}
+                  sx={{ borderRadius: 1, pointerEvents: "auto" }}
+                >
+                  取り消し
+                </Button>
+              )}
+            </Stack>
+          ) : null}
           <Box
             role="group"
             aria-label="Pane controls"
@@ -367,6 +488,7 @@ export default function PanePage() {
               <VerticalAlignBottomIcon />
             </IconButton>
             <IconButton
+              ref={keyboardButtonRef}
               aria-label={inputExpanded ? "Hide input" : "Show input"}
               aria-expanded={inputExpanded}
               aria-controls={detail ? "pane-input" : undefined}
@@ -460,7 +582,7 @@ export default function PanePage() {
                       minRows={3}
                       maxRows={6}
                       value={keys}
-                      onChange={(e) => setKeys(e.target.value)}
+                      onChange={(e) => updateDraft(e.target.value)}
                       onFocus={() => setIsKeysFocused(true)}
                       onBlur={() => setIsKeysFocused(false)}
                       slotProps={{
@@ -474,10 +596,9 @@ export default function PanePage() {
                       fullWidth
                       placeholder="Enter"
                     />
-                    <Box sx={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gridTemplateRows: "1fr 1fr", gap: 1 }}>
-                      <Button type="submit" variant="contained" fullWidth disabled={!allowed.has("send_keys") || busy} sx={{ gridRow: "1 / 3" }}>send key</Button>
-                      <Button type="button" variant="outlined" fullWidth disabled={!allowed.has("send_keys") || busy} onClick={onSendEnter} sx={{ gridRow: "1 / 3" }}>send enter</Button>
-                      <Button type="button" variant="contained" color="error" fullWidth disabled={!allowed.has("send_keys") || busy} onClick={onClearPrompt}>clear</Button>
+                    <Box sx={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 1 }}>
+                      <Button type="submit" variant="contained" fullWidth disabled={!allowed.has("send_keys") || busy}>send key</Button>
+                      <Button type="button" variant="contained" color="error" fullWidth disabled={!allowed.has("send_keys") || busy} onClick={() => updateDraft("")}>clear</Button>
                       <Button type="button" variant="outlined" fullWidth disabled={!allowed.has("send_keys") || busy} onClick={onSendEscape}>ESC</Button>
                     </Box>
                   </Stack>
