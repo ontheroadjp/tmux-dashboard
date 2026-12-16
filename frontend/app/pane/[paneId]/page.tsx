@@ -27,6 +27,8 @@ import { dashboardTheme } from "../../../lib/theme";
 const POLL_MS = 3000;
 const OUTPUT_BUTTON_SIZE = 44;
 const OUTPUT_BUTTON_INSET = 12;
+const FOLLOW_UP_ROW_HEIGHT = 44;
+const CLEAR_TERMINAL_LINE = "C-u";
 
 const outputButtonSx = {
   width: OUTPUT_BUTTON_SIZE,
@@ -65,7 +67,11 @@ export default function PanePage() {
   const [keys, setKeys] = useState("");
   const [isKeysFocused, setIsKeysFocused] = useState(false);
   const [inputExpanded, setInputExpanded] = useState(false);
+  const [pendingPaneId, setPendingPaneId] = useState<string | null>(null);
   const outputRef = useRef<HTMLDivElement | null>(null);
+  const keyboardButtonRef = useRef<HTMLButtonElement | null>(null);
+  const actionPaneId = activePaneId || detail?.pane.id || paneIdParam;
+  const showFollowUp = !inputExpanded && pendingPaneId === actionPaneId;
 
   const allowed = useMemo(() => new Set(allowedActions), [allowedActions]);
 
@@ -153,6 +159,15 @@ export default function PanePage() {
     return () => window.clearInterval(timer);
   }, [isAuthenticated, activePaneId, paneIdParam, isKeysFocused]);
 
+  function scrollToLatest() {
+    const output = outputRef.current;
+    output?.scrollTo({ top: output.scrollHeight });
+  }
+
+  useEffect(() => {
+    if (showFollowUp) scrollToLatest();
+  }, [showFollowUp, pendingPaneId]);
+
   async function runAction(action: string, payload: Record<string, unknown>) {
     const resolvedTargetPaneId = String(
       payload.target_pane ?? (activePaneId || detail?.pane.id || paneIdParam || "")
@@ -164,7 +179,7 @@ export default function PanePage() {
 
     if (action === "send_keys" && !resolvedTargetPaneId) {
       setError("target pane is unavailable");
-      return;
+      return false;
     }
 
     try {
@@ -175,40 +190,43 @@ export default function PanePage() {
         normalizedPayload.target_pane ?? (activePaneId || detail?.pane.id || paneIdParam);
       const targetPaneId = String(rawTargetPaneId);
       await load(targetPaneId);
+      return true;
     } catch (e) {
       const message = e instanceof Error ? e.message : "action failed";
       if (message === "unauthorized") {
         setIsAuthenticated(false);
-        return;
+        return false;
       }
       setError(message);
+      return false;
     } finally {
       setBusy(false);
     }
   }
 
-  function onSendKeys(e: FormEvent) {
+  async function onSendKeys(e: FormEvent) {
     e.preventDefault();
-    const targetPaneId = activePaneId || detail?.pane.id || paneIdParam;
-    if (!targetPaneId) {
-      return;
-    }
+    if (!actionPaneId) return;
 
-    const payloadKeys =
-      keys.trim() === ""
-        ? ["C-u"]
-        : ["-l", keys];
-    void runAction("send_keys", { target_pane: targetPaneId, keys: payloadKeys });
+    const payloadKeys = keys.trim() === "" ? [CLEAR_TERMINAL_LINE] : ["-l", keys];
+    const sent = await runAction("send_keys", { target_pane: actionPaneId, keys: payloadKeys });
+    if (!sent) return;
+
+    keyboardButtonRef.current?.focus();
+    setIsKeysFocused(false);
+    setInputExpanded(false);
+    setPendingPaneId(actionPaneId);
   }
 
-  function onSendEnter() {
-    const targetPaneId = activePaneId || detail?.pane.id || paneIdParam;
-    if (!targetPaneId) {
-      return;
-    }
+  async function finishInput(key: "Enter" | typeof CLEAR_TERMINAL_LINE) {
+    if (!showFollowUp || pendingPaneId === null) return;
 
-    void runAction("send_keys", { target_pane: targetPaneId, keys: ["Enter"] });
-    setKeys("");
+    const sent = await runAction("send_keys", { target_pane: pendingPaneId, keys: [key] });
+    if (!sent) return;
+
+    if (key === "Enter") setKeys("");
+    keyboardButtonRef.current?.focus();
+    setPendingPaneId(null);
   }
 
   function onSendEscape() {
@@ -265,6 +283,7 @@ export default function PanePage() {
     if (!nextPane) {
       return;
     }
+    setPendingPaneId(null);
     setActivePaneId(nextPane.id);
     router.push(`/pane/${encodeURIComponent(nextPane.id)}`);
     void load(nextPane.id);
@@ -323,7 +342,7 @@ export default function PanePage() {
             tabIndex={0}
             sx={{
               p: 1.5,
-              paddingBottom: `${OUTPUT_BUTTON_SIZE + 2 * OUTPUT_BUTTON_INSET}px`,
+              paddingBottom: `${OUTPUT_BUTTON_SIZE + 2 * OUTPUT_BUTTON_INSET + (showFollowUp ? FOLLOW_UP_ROW_HEIGHT : 0)}px`,
               overflow: "auto",
               scrollBehavior: "smooth",
               "@media (prefers-reduced-motion: reduce)": { scrollBehavior: "auto" },
@@ -336,6 +355,39 @@ export default function PanePage() {
           >
             {detail ? detail.output || "(empty)" : "loading..."}
           </Box>
+          {showFollowUp ? (
+            <Stack
+              role="group"
+              aria-label="Sent input controls"
+              direction="row"
+              spacing={1}
+              sx={{
+                position: "absolute",
+                bottom: `${OUTPUT_BUTTON_SIZE + OUTPUT_BUTTON_INSET + 8}px`,
+                insetInline: `${OUTPUT_BUTTON_INSET}px`,
+                justifyContent: "center",
+                pointerEvents: "none",
+              }}
+            >
+              <Button
+                variant="contained"
+                disabled={!allowed.has("send_keys") || busy}
+                onClick={() => void finishInput("Enter")}
+                sx={{ borderRadius: 1, pointerEvents: "auto" }}
+              >
+                Send Enter
+              </Button>
+              <Button
+                variant="contained"
+                color="error"
+                disabled={!allowed.has("send_keys") || busy}
+                onClick={() => void finishInput(CLEAR_TERMINAL_LINE)}
+                sx={{ borderRadius: 1, pointerEvents: "auto" }}
+              >
+                取り消し
+              </Button>
+            </Stack>
+          ) : null}
           <Box
             role="group"
             aria-label="Pane controls"
@@ -367,6 +419,7 @@ export default function PanePage() {
               <VerticalAlignBottomIcon />
             </IconButton>
             <IconButton
+              ref={keyboardButtonRef}
               aria-label={inputExpanded ? "Hide input" : "Show input"}
               aria-expanded={inputExpanded}
               aria-controls={detail ? "pane-input" : undefined}
@@ -474,9 +527,8 @@ export default function PanePage() {
                       fullWidth
                       placeholder="Enter"
                     />
-                    <Box sx={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gridTemplateRows: "1fr 1fr", gap: 1 }}>
-                      <Button type="submit" variant="contained" fullWidth disabled={!allowed.has("send_keys") || busy} sx={{ gridRow: "1 / 3" }}>send key</Button>
-                      <Button type="button" variant="outlined" fullWidth disabled={!allowed.has("send_keys") || busy} onClick={onSendEnter} sx={{ gridRow: "1 / 3" }}>send enter</Button>
+                    <Box sx={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 1 }}>
+                      <Button type="submit" variant="contained" fullWidth disabled={!allowed.has("send_keys") || busy}>send key</Button>
                       <Button type="button" variant="contained" color="error" fullWidth disabled={!allowed.has("send_keys") || busy} onClick={onClearPrompt}>clear</Button>
                       <Button type="button" variant="outlined" fullWidth disabled={!allowed.has("send_keys") || busy} onClick={onSendEscape}>ESC</Button>
                     </Box>

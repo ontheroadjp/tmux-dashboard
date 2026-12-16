@@ -114,3 +114,18 @@ impact: 一時検証スクリプトの修正と再実行
 preventable_by: none
 improvement: 切り替え先の URL、メニューの閉鎖、入力欄とボタンの操作可能状態を確認してから押す。
 status: open
+
+### 2026-12-16-05 承認ファイルの親ディレクトリが存在しなかった
+date: 2026-12-16
+agent: 親
+workflow: task
+step: task Phase 1 Step 2
+issue_pr: "#61"
+category: tool_misuse
+detected_by: self
+what_happened: session-approved の親ディレクトリが存在する前提でファイルをコピーし、コピーが失敗した。
+root_cause: 文脈不足
+impact: 親ディレクトリを作成して承認範囲の検証を再実行
+preventable_by: none
+improvement: 承認ファイルの親ディレクトリを用意してから書き込む。
+status: open
