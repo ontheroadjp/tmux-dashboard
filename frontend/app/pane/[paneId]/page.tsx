@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, MouseEvent as ReactMouseEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { FormEvent, MouseEvent as ReactMouseEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import {
   Alert,
@@ -27,7 +27,8 @@ import { dashboardTheme } from "../../../lib/theme";
 const POLL_MS = 3000;
 const OUTPUT_BUTTON_SIZE = 44;
 const OUTPUT_BUTTON_INSET = 12;
-const FOLLOW_UP_ROW_HEIGHT = 44;
+const FOLLOW_UP_BUTTON_HEIGHT = 44;
+const FOLLOW_UP_BUTTON_GAP = 16;
 const CLEAR_TERMINAL_LINE = "C-u";
 
 const outputButtonSx = {
@@ -39,6 +40,12 @@ const outputButtonSx = {
   pointerEvents: "auto",
   "&:hover, &.Mui-focusVisible": { bgcolor: "#EDF5FF" },
   "&.Mui-disabled": { bgcolor: "background.paper" },
+} as const;
+
+const followUpButtonSx = {
+  minHeight: FOLLOW_UP_BUTTON_HEIGHT,
+  borderRadius: 1,
+  pointerEvents: "auto",
 } as const;
 
 type PaneTab = PaneDetail["pane"];
@@ -63,6 +70,7 @@ export default function PanePage() {
   const [authReady, setAuthReady] = useState(false);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [detail, setDetail] = useState<PaneDetail | null>(null);
+  const [loadedSelection, setLoadedSelection] = useState<PaneSelection | null>(null);
   const [sessionWindows, setSessionWindows] = useState<WindowTab[]>([]);
   const [activePaneId, setActivePaneId] = useState("");
   const [windowMenuAnchorEl, setWindowMenuAnchorEl] = useState<HTMLElement | null>(null);
@@ -114,6 +122,7 @@ export default function PanePage() {
 
       appliedLoadRef.current = loadId;
       setDetail(paneDetail);
+      setLoadedSelection(selection);
       setOutputLoad(loadId);
       setAllowedActions(snapshot.allowed_actions);
 
@@ -191,6 +200,13 @@ export default function PanePage() {
 
     return () => window.clearInterval(timer);
   }, [isAuthenticated, activePaneId, paneIdParam, isKeysFocused, load]);
+
+  useLayoutEffect(() => {
+    if (!isAuthenticated || !loadedSelection || loadedSelection !== selectedPaneRef.current) return;
+
+    const output = outputRef.current;
+    output?.scrollTo({ top: output.scrollHeight, behavior: "instant" });
+  }, [isAuthenticated, loadedSelection]);
 
   function scrollToLatest() {
     const output = outputRef.current;
@@ -397,7 +413,7 @@ export default function PanePage() {
             tabIndex={0}
             sx={{
               p: 1.5,
-              paddingBottom: `${OUTPUT_BUTTON_SIZE + 2 * OUTPUT_BUTTON_INSET + (showFollowUp ? FOLLOW_UP_ROW_HEIGHT : 0)}px`,
+              paddingBottom: `${OUTPUT_BUTTON_SIZE + 2 * OUTPUT_BUTTON_INSET + (showFollowUp ? FOLLOW_UP_BUTTON_HEIGHT + FOLLOW_UP_BUTTON_GAP : 0)}px`,
               overflow: "auto",
               scrollBehavior: "smooth",
               "@media (prefers-reduced-motion: reduce)": { scrollBehavior: "auto" },
@@ -418,7 +434,7 @@ export default function PanePage() {
               spacing={1}
               sx={{
                 position: "absolute",
-                bottom: `${OUTPUT_BUTTON_SIZE + OUTPUT_BUTTON_INSET + 8}px`,
+                bottom: `${OUTPUT_BUTTON_SIZE + OUTPUT_BUTTON_INSET + FOLLOW_UP_BUTTON_GAP}px`,
                 insetInline: `${OUTPUT_BUTTON_INSET}px`,
                 justifyContent: "center",
                 pointerEvents: "none",
@@ -428,7 +444,7 @@ export default function PanePage() {
                 variant="contained"
                 disabled={!allowed.has("send_keys") || busy}
                 onClick={() => void finishInput("Enter")}
-                sx={{ borderRadius: 1, pointerEvents: "auto" }}
+                sx={followUpButtonSx}
               >
                 Send Enter
               </Button>
@@ -440,9 +456,9 @@ export default function PanePage() {
                     keyboardButtonRef.current?.focus();
                     setPendingInput(null);
                   }}
-                  sx={{ borderRadius: 1, bgcolor: "background.paper", pointerEvents: "auto" }}
+                  sx={{ ...followUpButtonSx, bgcolor: "background.paper" }}
                 >
-                  閉じる
+                  Close
                 </Button>
               ) : (
                 <Button
@@ -450,9 +466,9 @@ export default function PanePage() {
                   color="error"
                   disabled={!allowed.has("send_keys") || busy}
                   onClick={() => void finishInput(CLEAR_TERMINAL_LINE)}
-                  sx={{ borderRadius: 1, pointerEvents: "auto" }}
+                  sx={followUpButtonSx}
                 >
-                  取り消し
+                  Cancel
                 </Button>
               )}
             </Stack>
@@ -597,8 +613,8 @@ export default function PanePage() {
                       placeholder="Enter"
                     />
                     <Box sx={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 1 }}>
-                      <Button type="submit" variant="contained" fullWidth disabled={!allowed.has("send_keys") || busy}>send key</Button>
-                      <Button type="button" variant="contained" color="error" fullWidth disabled={!allowed.has("send_keys") || busy} onClick={() => updateDraft("")}>clear</Button>
+                      <Button type="submit" variant="contained" fullWidth disabled={!allowed.has("send_keys") || busy}>Send Key</Button>
+                      <Button type="button" variant="contained" color="error" fullWidth disabled={!allowed.has("send_keys") || busy} onClick={() => updateDraft("")}>Clear</Button>
                       <Button type="button" variant="outlined" fullWidth disabled={!allowed.has("send_keys") || busy} onClick={onSendEscape}>ESC</Button>
                     </Box>
                   </Stack>
