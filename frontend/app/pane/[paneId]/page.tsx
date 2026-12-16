@@ -61,11 +61,11 @@ function hasSameOutputIgnoringEcho(before: string, after: string, text: string) 
   const inputLine = after.trimEnd().split("\n").length - 1;
   if (beforeLines.some((line, index) => index !== inputLine && line !== afterLines[index])) return false;
 
-  const previous = beforeLines[inputLine].trimEnd();
-  const current = afterLines[inputLine].trimEnd();
+  const previous = beforeLines[inputLine];
+  const current = afterLines[inputLine];
   for (let offset = current.indexOf(text); offset !== -1; offset = current.indexOf(text, offset + 1)) {
     const withoutEcho = current.slice(0, offset) + current.slice(offset + text.length);
-    if (withoutEcho.trimEnd() === previous) return true;
+    if (withoutEcho === previous) return true;
   }
   return false;
 }
@@ -239,7 +239,11 @@ export default function PanePage() {
     };
   }, [actionPaneId, isAuthenticated, load, quickSendCheck]);
 
-  async function runAction(action: string, payload: Record<string, unknown>) {
+  async function runAction(
+    action: string,
+    payload: Record<string, unknown>,
+    refreshInBackground = false
+  ) {
     const resolvedTargetPaneId = String(
       payload.target_pane ?? (activePaneId || detail?.pane.id || paneIdParam || "")
     ).trim();
@@ -263,7 +267,11 @@ export default function PanePage() {
         normalizedPayload.target_pane ?? (activePaneId || detail?.pane.id || paneIdParam);
       const targetPaneId = String(rawTargetPaneId);
       const refreshAfter = nextLoadRef.current + 1;
-      await load(targetPaneId);
+      if (refreshInBackground) {
+        void load(targetPaneId);
+      } else {
+        await load(targetPaneId);
+      }
       return { refreshAfter, sentAt };
     } catch (e) {
       const message = e instanceof Error ? e.message : "action failed";
@@ -325,7 +333,7 @@ export default function PanePage() {
 
     const before = detail.output;
     setPendingInput(null);
-    const sent = await runAction("send_keys", { target_pane: actionPaneId, keys: ["-l", text] });
+    const sent = await runAction("send_keys", { target_pane: actionPaneId, keys: ["-l", text] }, true);
     if (sent === null || selectedPaneRef.current !== actionPaneId) return;
 
     setQuickSendCheck({ paneId: actionPaneId, before, text, checkAt: sent.sentAt + QUICK_SEND_CHECK_MS });
