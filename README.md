@@ -188,6 +188,7 @@ Git 追跡対象の template:
 - `DASHBOARD_AUTH_SECRET`（production 必須）
 - `DASHBOARD_AUTH_TOKEN_TTL_SEC`
 - `DASHBOARD_ALLOWED_ACTIONS`
+- `DASHBOARD_PANE_OUTPUT_COLOR`（既定 `1`）。プレーンテキストに切り替えるには `0` を `backend/.env.dev`、`backend/.env.prod`、または Docker の `docker/.env` に設定する。設定後はバックエンドを再起動し、Docker では Compose でコンテナを再作成する。
 - `DASHBOARD_CORS_ORIGINS`
 - `DASHBOARD_LOGIN_ATTEMPT_LIMIT`
 - `DASHBOARD_LOGIN_WINDOW_SEC`

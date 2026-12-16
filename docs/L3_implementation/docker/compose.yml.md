@@ -8,6 +8,7 @@
 - `ports` は `127.0.0.1:${DASHBOARD_PUBLISH_PORT:-4000}:4000` で host loopback のみに公開する。container 内の frontend は `0.0.0.0` で listen するが、host 側公開面は loopback に限定される（backend は container loopback のみで公開しない）。
 - host の tmux socket directory（`TMUX_SOCKET_DIR`）を `/tmp/tmux-<DASHBOARD_UID>` に bind mount する。これによりホストの tmux server を操作する。
 - `no-new-privileges` と `cap_drop: ALL` を適用する。
+- `DASHBOARD_PANE_OUTPUT_COLOR` の既定値は `1`。`0` でプレーンテキスト表示に切り替える。
 - 実値は git 管理外の `docker/.env`（`--env-file docker/.env`）から渡す。
 
 ## compose.host.yml

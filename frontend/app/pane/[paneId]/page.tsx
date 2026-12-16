@@ -21,6 +21,7 @@ import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import KeyboardIcon from "@mui/icons-material/Keyboard";
 import VerticalAlignBottomIcon from "@mui/icons-material/VerticalAlignBottom";
+import { parseTerminalColors, terminalDefaults } from "../../../lib/terminal-colors";
 import { fetchPaneDetail, fetchSession, fetchSnapshot, postAction, type PaneDetail } from "../../../lib/api";
 import { dashboardTheme } from "../../../lib/theme";
 
@@ -417,14 +418,19 @@ export default function PanePage() {
               overflow: "auto",
               scrollBehavior: "smooth",
               "@media (prefers-reduced-motion: reduce)": { scrollBehavior: "auto" },
-              backgroundColor: "#FCFDFF",
+              backgroundColor: detail?.output_ansi ? terminalDefaults.backgroundColor : "#FCFDFF",
+              color: detail?.output_ansi ? terminalDefaults.color : undefined,
               fontFamily: "monospace",
               fontSize: 13,
               whiteSpace: "pre-wrap",
               overflowWrap: "anywhere",
             }}
           >
-            {detail ? detail.output || "(empty)" : "loading..."}
+            {detail?.output_ansi
+              ? parseTerminalColors(detail.output_ansi).map(({ offset, text, style }) => (
+                <span key={offset} style={style}>{text}</span>
+              ))
+              : detail ? detail.output || "(empty)" : "loading..."}
           </Box>
           {showFollowUp && pendingInput ? (
             <Stack

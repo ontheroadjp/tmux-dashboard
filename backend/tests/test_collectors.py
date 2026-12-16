@@ -73,3 +73,39 @@ def test_collect_pane_detail_returns_none_when_tmux_has_no_target(monkeypatch):
     monkeypatch.setattr("tmux_dashboard.collectors._capture_pane_output", lambda *_args, **_kwargs: "ignored")
 
     assert collect_pane_detail("%404") is None
+
+
+def test_collect_pane_detail_includes_ansi_only_when_enabled(monkeypatch):
+    from subprocess import CompletedProcess
+
+    monkeypatch.setattr(
+        "tmux_dashboard.collectors._collect_pane_meta",
+        lambda _pane_id: {"session": {}, "window": {}, "pane": {}},
+    )
+    commands = []
+    colored = "\x1b[31;44mhello\x1b[0m\n"
+
+    def capture(command, **_kwargs):
+        commands.append(command)
+        return CompletedProcess(command, 0, colored if "-e" in command else "hello\n")
+
+    monkeypatch.setattr("tmux_dashboard.collectors.subprocess.run", capture)
+    monkeypatch.delenv("DASHBOARD_PANE_OUTPUT_COLOR", raising=False)
+    assert collect_pane_detail("%42") == {
+        "session": {}, "window": {}, "pane": {}, "output": "hello\n", "output_ansi": colored,
+    }
+    assert commands[-1][-1] == "-e"
+
+    monkeypatch.setenv("DASHBOARD_PANE_OUTPUT_COLOR", "0")
+    commands.clear()
+    assert collect_pane_detail("%42") == {
+        "session": {}, "window": {}, "pane": {}, "output": "hello\n",
+    }
+    assert len(commands) == 1
+    assert "-e" not in commands[0]
+
+    monkeypatch.setenv("DASHBOARD_PANE_OUTPUT_COLOR", "1")
+    colored = "hello\n"
+    assert collect_pane_detail("%42") == {
+        "session": {}, "window": {}, "pane": {}, "output": "hello\n",
+    }

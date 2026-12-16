@@ -91,6 +91,7 @@ export type PaneDetail = {
     };
   };
   output: string;
+  output_ansi?: string;
 };
 
 export async function fetchSnapshot(): Promise<Snapshot> {
@@ -133,6 +134,7 @@ export async function fetchPaneDetail(paneId: string): Promise<PaneDetail> {
     window: json.window,
     pane: json.pane,
     output: json.output,
+    output_ansi: typeof json.output_ansi === "string" ? json.output_ansi : undefined,
   };
 }
 

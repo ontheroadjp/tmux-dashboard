@@ -15,6 +15,7 @@ services:
       DASHBOARD_AUTH_PASSWORD: ${DASHBOARD_AUTH_PASSWORD:?set DASHBOARD_AUTH_PASSWORD in docker/.env}
       DASHBOARD_AUTH_SECRET: ${DASHBOARD_AUTH_SECRET:?set DASHBOARD_AUTH_SECRET in docker/.env}
       DASHBOARD_ALLOWED_ACTIONS: ${DASHBOARD_ALLOWED_ACTIONS:-all}
+      DASHBOARD_PANE_OUTPUT_COLOR: ${DASHBOARD_PANE_OUTPUT_COLOR:-1}
     ports:
       # Published on the host loopback only; put a reverse proxy in front for remote access.
       - "127.0.0.1:${DASHBOARD_PUBLISH_PORT:-4000}:4000"

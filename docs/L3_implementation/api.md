@@ -81,9 +81,9 @@ logout は backend call の成否にかかわらず cookie を削除する。bac
 }
 ```
 
-pane が存在しない場合は 404。
+`output` はプレーンテキスト。`output_ansi` は色付きキャプチャに ANSI 制御シーケンスが含まれる場合に追加される。色付きキャプチャは `DASHBOARD_PANE_OUTPUT_COLOR=0` で無効にできる。pane が存在しない場合は 404。
 
-根拠: `backend/tmux_dashboard/routes.py:142-152`, `backend/tmux_dashboard/collectors.py:319-336`
+根拠: `backend/tmux_dashboard/routes.py:142-152`, `backend/tmux_dashboard/collectors.py:323-347`
 
 ## Action Request
 
