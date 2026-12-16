@@ -16,13 +16,21 @@ except ModuleNotFoundError:
 
 logger = logging.getLogger(__name__)
 ANSI_NAMES = ("black", "red", "green", "yellow", "blue", "magenta", "cyan", "white")
+# Built-in primary, normal and bright colors from the Alacritty manual.
+# https://alacritty.org/config-alacritty.html#colors
+DEFAULT_FOREGROUND = "#d8d8d8"
+DEFAULT_BACKGROUND = "#181818"
+DEFAULT_ANSI = (
+    "#181818", "#ac4242", "#90a959", "#f4bf75", "#6a9fb5", "#aa759f", "#75b5aa", "#d8d8d8",
+    "#6b6b6b", "#c55555", "#aac474", "#feca88", "#82b8c8", "#c28cb8", "#93d3c3", "#f8f8f8",
+)
 COLOR = re.compile(r"(?:#|0x)([0-9a-f]{6})", re.IGNORECASE)
 
 
 class PanePalette(TypedDict):
-    foreground: str | None
-    background: str | None
-    ansi: list[str | None]
+    foreground: str
+    background: str
+    ansi: list[str]
 
 
 def _read_colors(path: Path, parents: tuple[Path, ...] = ()) -> dict[tuple[str, str], str]:
@@ -75,10 +83,9 @@ def load_alacritty_palette(path: Path) -> PanePalette | None:
         logger.warning("Alacritty palette unavailable; using standard pane colors")
         return None
 
-    if not colors:
-        return None
+    slots = [(group, name) for group in ("normal", "bright") for name in ANSI_NAMES]
     return {
-        "foreground": colors.get(("primary", "foreground")),
-        "background": colors.get(("primary", "background")),
-        "ansi": [colors.get((group, name)) for group in ("normal", "bright") for name in ANSI_NAMES],
+        "foreground": colors.get(("primary", "foreground"), DEFAULT_FOREGROUND),
+        "background": colors.get(("primary", "background"), DEFAULT_BACKGROUND),
+        "ansi": [colors.get(slot, default) for slot, default in zip(slots, DEFAULT_ANSI)],
     }

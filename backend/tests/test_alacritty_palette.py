@@ -25,6 +25,7 @@ def test_palette_merges_alacritty_imports_in_order(tmp_path: Path, monkeypatch) 
     assert palette is not None
     assert palette["foreground"] == "#a9b1d6"
     assert palette["background"] == "#242c43"
+    assert palette["ansi"][0] == "#181818"
     assert palette["ansi"][1] == "#ff8787"
     assert palette["ansi"][4] == "#2222ff"
     assert palette["ansi"][9] == "#ff7a93"
@@ -40,3 +41,17 @@ def test_palette_unavailable_when_config_is_missing_or_invalid(tmp_path: Path) -
     assert load_alacritty_palette(config) is None
     assert load_alacritty_palette(cycle) is None
     assert load_alacritty_palette(tmp_path / "missing.toml") is None
+
+
+def test_empty_configuration_uses_alacritty_defaults(tmp_path: Path) -> None:
+    config = tmp_path / "alacritty.toml"
+    config.touch()
+
+    assert load_alacritty_palette(config) == {
+        "foreground": "#d8d8d8",
+        "background": "#181818",
+        "ansi": [
+            "#181818", "#ac4242", "#90a959", "#f4bf75", "#6a9fb5", "#aa759f", "#75b5aa", "#d8d8d8",
+            "#6b6b6b", "#c55555", "#aac474", "#feca88", "#82b8c8", "#c28cb8", "#93d3c3", "#f8f8f8",
+        ],
+    }

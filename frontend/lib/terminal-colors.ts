@@ -10,9 +10,9 @@ type TerminalText = {
 };
 
 export type TerminalPalette = {
-  foreground: string | null;
-  background: string | null;
-  ansi: (string | null)[];
+  foreground: string;
+  background: string;
+  ansi: string[];
 };
 
 const standardAnsi = [
