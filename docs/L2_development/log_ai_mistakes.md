@@ -189,3 +189,48 @@ impact: 一時検証スクリプトの述語を修正し、再実行
 preventable_by: none
 improvement: 表示待ちの述語は真偽値を返す。
 status: addressed(#61)
+
+### 2026-12-16-10 クイック送信の比較タイマーが初回取得に依存した
+date: 2026-12-16
+agent: 親
+workflow: task
+step: task Phase 3 再開後レビュー1回目
+issue_pr: "#61 / PR #62"
+category: other
+detected_by: reviewer
+what_happened: クイック送信後の最初の取得が遅いと3秒後の比較開始も遅れ、比較で送信文字に加えて任意の行末空白を除外していた。
+root_cause: 文脈不足
+impact: 初回取得と比較タイマーを分離し、比較条件を修正
+preventable_by: none
+improvement: 初回取得を遅らせるケースと、送信文字以外の差分をブラウザーで確認する。
+status: addressed(#61)
+
+### 2026-12-16-11 プロンプト末尾の空白を含むエコーを識別できなかった
+date: 2026-12-16
+agent: 親
+workflow: task
+step: task Phase 3 再開後レビュー2回目
+issue_pr: "#61 / PR #62"
+category: other
+detected_by: reviewer
+what_happened: tmux が入力前に省略するプロンプト末尾の空白を、文字入力後の出力変化と判定した。
+root_cause: 文脈不足
+impact: 一般的なプロンプトの末尾空白を扱う条件を追加
+preventable_by: none
+improvement: 比較ケースを実際の tmux キャプチャと照合する。
+status: addressed(#61)
+
+### 2026-12-16-12 定期取得が比較用取得を追い越すと判定が失われた
+date: 2026-12-16
+agent: 親
+workflow: task
+step: task Phase 3 再開後レビュー3回目
+issue_pr: "#61 / PR #62"
+category: other
+detected_by: reviewer
+what_happened: 後発の定期取得が先に完了すると、比較用取得が描画順序の判定で破棄され、同じ出力でも確定・取り消しが表示されない。停止記録「2026-12-16-02 クイック送信の取得競合がレビュー上限で残った」を参照。
+root_cause: 文脈不足
+impact: マージと本番反映を停止
+preventable_by: none
+improvement: 描画への反映と出力の比較を分離し、取得完了順を逆転させて検証する。
+status: open

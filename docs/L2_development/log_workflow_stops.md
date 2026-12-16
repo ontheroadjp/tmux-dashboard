@@ -68,3 +68,17 @@ avoidance_idea: クイック送信からも送信後の操作を使えるよう�
 user_action: なし
 resumed: no
 status: open
+
+### 2026-12-16-02 クイック送信の取得競合がレビュー上限で残った
+date: 2026-12-16
+workflow: task
+stopped_at: task Phase 3 再開後レビュー3回目
+issue_pr: "#61 / PR #62"
+stop_type: review_limit_exceeded
+stop_reason: 3回目のレビューで定期取得と比較用取得の応答順序による回帰が残り、task.md のループ上限に達した。ミス記録「2026-12-16-12 定期取得が比較用取得を追い越すと判定が失われた」を参照。
+was_necessary: yes
+could_avoid_by: none
+avoidance_idea: 比較には、同じペインの検証取得またはそれ以降に反映された結果を使い、応答順の逆転を検証する。
+user_action: なし
+resumed: no
+status: open
