@@ -56,14 +56,14 @@ type WindowTab = {
 function hasSameOutputIgnoringEcho(before: string, after: string, text: string) {
   if (before === after) return true;
 
-  const beforeLines = before.split("\n");
-  const afterLines = after.split("\n");
-  if (beforeLines.length !== afterLines.length) return false;
-
+  const beforeLines = before.replace(/\n$/, "").split("\n");
+  const afterLines = after.replace(/\n$/, "").split("\n");
   const inputLine = after.trimEnd().split("\n").length - 1;
   const previous = beforeLines[inputLine];
   const current = afterLines[inputLine];
-  if (beforeLines.every((line, index) => index === inputLine || line === afterLines[index])) {
+
+  if (beforeLines.length === afterLines.length
+    && beforeLines.every((line, index) => index === inputLine || line === afterLines[index])) {
     // capture-pane omits blank cells at the end of a prompt until input follows them.
     if (PROMPT_END.test(previous) && current === `${previous} ${text}`) return true;
 
@@ -73,19 +73,25 @@ function hasSameOutputIgnoringEcho(before: string, after: string, text: string) 
     return false;
   }
 
-  // A short quick-send label can be split across two physical capture lines.
+  // A label split at the right edge can use a blank row or scroll the capture by one row.
   const precedingLine = inputLine - 1;
-  if (precedingLine < 0 || previous !== "") return false;
-  if (beforeLines.some((line, index) => index !== precedingLine && index !== inputLine && line !== afterLines[index])) {
-    return false;
-  }
+  if (precedingLine < 0) return false;
 
-  const beforeWrap = beforeLines[precedingLine];
+  const usedBlankRow = beforeLines.length === afterLines.length
+    && previous === ""
+    && beforeLines.every((line, index) => index === precedingLine || index === inputLine || line === afterLines[index]);
+  const droppedRows = beforeLines.length + 1 - afterLines.length;
+  const scrolledOneRow = inputLine === afterLines.length - 1
+    && (droppedRows === 0 || droppedRows === 1)
+    && beforeLines.slice(droppedRows, -1).every((line, index) => line === afterLines[index]);
+  if (!usedBlankRow && !scrolledOneRow) return false;
+
+  const beforeWrap = usedBlankRow ? beforeLines[precedingLine] : beforeLines[beforeLines.length - 1];
   const afterWrap = afterLines[precedingLine];
-  for (let split = 1; split < text.length; split += 1) {
+  for (let split = scrolledOneRow && !usedBlankRow ? 0 : 1; split < text.length; split += 1) {
     if (current !== text.slice(split)) continue;
     const head = text.slice(0, split);
-    if (afterWrap === beforeWrap + head || (PROMPT_END.test(beforeWrap) && afterWrap === `${beforeWrap} ${head}`)) {
+    if (afterWrap === beforeWrap + head || (head && PROMPT_END.test(beforeWrap) && afterWrap === `${beforeWrap} ${head}`)) {
       return true;
     }
   }
