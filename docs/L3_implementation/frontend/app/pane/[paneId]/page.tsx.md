@@ -15,7 +15,8 @@
 
 ## 変更履歴（git log より自動生成）
 
-- 273d7a1 feat(#57): expand pane output and collapse input
+- 44f1a78 feat(#59): float pane controls over terminal output
+- ea7e00c feat(#57): expand pane output and collapse input (#58)
 - 3106998 fix: clear keys textbox after send enter
 - 98e718d fix: remove duplicate red circle emoji in window label
 - f198236 fix: show pane window label
@@ -24,4 +25,3 @@
 - 84b5c07 feat: add quick-send buttons (1, 2, 3, Yes) above send key input
 - 320ddc4 style: arrange send-key and send-enter buttons side by side with double height
 - 1b1b6f1 [/task:wip] Phase 1 complete
-- 5fb5455 feat(pane): add header window switch menu
