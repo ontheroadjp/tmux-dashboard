@@ -13,20 +13,31 @@ import {
   Menu,
   MenuItem,
   Stack,
-  Tab,
-  Tabs,
   TextField,
   ThemeProvider,
   Typography,
 } from "@mui/material";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
+import KeyboardIcon from "@mui/icons-material/Keyboard";
 import VerticalAlignBottomIcon from "@mui/icons-material/VerticalAlignBottom";
 import { fetchPaneDetail, fetchSession, fetchSnapshot, postAction, type PaneDetail } from "../../../lib/api";
 import { dashboardTheme } from "../../../lib/theme";
-import { titleIcon } from "../../../lib/titleIcon";
 
 const POLL_MS = 3000;
+const OUTPUT_BUTTON_SIZE = 44;
+const OUTPUT_BUTTON_INSET = 12;
+
+const outputButtonSx = {
+  width: OUTPUT_BUTTON_SIZE,
+  height: OUTPUT_BUTTON_SIZE,
+  bgcolor: "background.paper",
+  color: "primary.main",
+  boxShadow: 2,
+  pointerEvents: "auto",
+  "&:hover, &.Mui-focusVisible": { bgcolor: "#EDF5FF" },
+  "&.Mui-disabled": { bgcolor: "background.paper" },
+} as const;
 
 type PaneTab = PaneDetail["pane"];
 type WindowTab = {
@@ -45,7 +56,6 @@ export default function PanePage() {
   const [authReady, setAuthReady] = useState(false);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [detail, setDetail] = useState<PaneDetail | null>(null);
-  const [windowPanes, setWindowPanes] = useState<PaneTab[]>([]);
   const [sessionWindows, setSessionWindows] = useState<WindowTab[]>([]);
   const [activePaneId, setActivePaneId] = useState("");
   const [windowMenuAnchorEl, setWindowMenuAnchorEl] = useState<HTMLElement | null>(null);
@@ -54,7 +64,7 @@ export default function PanePage() {
   const [error, setError] = useState("");
   const [keys, setKeys] = useState("");
   const [isKeysFocused, setIsKeysFocused] = useState(false);
-  const [inputExpanded, setInputExpanded] = useState(true);
+  const [inputExpanded, setInputExpanded] = useState(false);
   const outputRef = useRef<HTMLDivElement | null>(null);
 
   const allowed = useMemo(() => new Set(allowedActions), [allowedActions]);
@@ -93,7 +103,6 @@ export default function PanePage() {
 
       const currentWindow = windows.find((window) => window.id === paneDetail.window.id);
       const panes = currentWindow?.panes ?? [paneDetail.pane];
-      setWindowPanes(panes);
 
       if (!panes.some((pane) => pane.id === targetPaneId)) {
         setActivePaneId(panes[0]?.id ?? targetPaneId);
@@ -221,22 +230,6 @@ export default function PanePage() {
     void runAction("send_keys", { target_pane: targetPaneId, keys: ["-l", text] });
   }
 
-  const tabs = useMemo(() => {
-    if (windowPanes.length > 0) {
-      return windowPanes;
-    }
-    return detail ? [detail.pane] : [];
-  }, [windowPanes, detail]);
-
-  const activeTabsValue = useMemo(() => {
-    if (activePaneId && tabs.some((pane) => pane.id === activePaneId)) {
-      return activePaneId;
-    }
-    if (detail?.pane.id && tabs.some((pane) => pane.id === detail.pane.id)) {
-      return detail.pane.id;
-    }
-    return false;
-  }, [activePaneId, detail, tabs]);
   const activeWindowId = detail?.window.id ?? "";
   const targetWindowLabel = detail
     ? `window #${detail.window.index} ${detail.window.name || "(no name)"}`
@@ -247,9 +240,11 @@ export default function PanePage() {
   );
   const isWindowMenuOpen = Boolean(windowMenuAnchorEl);
 
-  function handlePaneTabChange(nextPaneId: string) {
-    setActivePaneId(nextPaneId);
-    void load(nextPaneId);
+  function toggleInput() {
+    if (inputExpanded) {
+      setIsKeysFocused(false);
+    }
+    setInputExpanded(!inputExpanded);
   }
 
   function openWindowMenu(e: ReactMouseEvent<HTMLElement>) {
@@ -270,7 +265,6 @@ export default function PanePage() {
     if (!nextPane) {
       return;
     }
-    setWindowPanes(nextWindow.panes);
     setActivePaneId(nextPane.id);
     router.push(`/pane/${encodeURIComponent(nextPane.id)}`);
     void load(nextPane.id);
@@ -321,7 +315,7 @@ export default function PanePage() {
         }}
       >
         <Box>{error ? <Alert severity="error">{error}</Alert> : null}</Box>
-        <Box sx={{ minHeight: 0, minWidth: 0, display: "grid", gridTemplateRows: "minmax(0, 1fr) auto" }}>
+        <Box sx={{ position: "relative", minHeight: 0, minWidth: 0, display: "grid", gridTemplateRows: "minmax(0, 1fr)" }}>
           <Box
             ref={outputRef}
             role="region"
@@ -329,7 +323,10 @@ export default function PanePage() {
             tabIndex={0}
             sx={{
               p: 1.5,
+              paddingBottom: `${OUTPUT_BUTTON_SIZE + 2 * OUTPUT_BUTTON_INSET}px`,
               overflow: "auto",
+              scrollBehavior: "smooth",
+              "@media (prefers-reduced-motion: reduce)": { scrollBehavior: "auto" },
               backgroundColor: "#FCFDFF",
               fontFamily: "monospace",
               fontSize: 13,
@@ -339,11 +336,22 @@ export default function PanePage() {
           >
             {detail ? detail.output || "(empty)" : "loading..."}
           </Box>
-          <Stack direction="row" spacing={1} sx={{ justifyContent: "space-between", px: 1.5, py: 0.75, bgcolor: "#FCFDFF" }}>
+          <Box
+            role="group"
+            aria-label="Pane controls"
+            sx={{
+              position: "absolute",
+              insetInline: OUTPUT_BUTTON_INSET + "px",
+              bottom: OUTPUT_BUTTON_INSET + "px",
+              display: "grid",
+              gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
+              pointerEvents: "none",
+            }}
+          >
             <IconButton
               aria-label="Back to dashboard"
               onClick={() => router.push("/")}
-              sx={{ bgcolor: "action.hover" }}
+              sx={{ ...outputButtonSx, justifySelf: "start" }}
             >
               <ArrowBackIcon />
             </IconButton>
@@ -352,13 +360,27 @@ export default function PanePage() {
               disabled={!detail}
               onClick={() => {
                 const output = outputRef.current;
-                if (output) output.scrollTop = output.scrollHeight;
+                output?.scrollTo({ top: output.scrollHeight });
               }}
-              sx={{ bgcolor: "action.hover" }}
+              sx={{ ...outputButtonSx, justifySelf: "center" }}
             >
               <VerticalAlignBottomIcon />
             </IconButton>
-          </Stack>
+            <IconButton
+              aria-label={inputExpanded ? "Hide input" : "Show input"}
+              aria-expanded={inputExpanded}
+              aria-controls={detail ? "pane-input" : undefined}
+              disabled={!detail}
+              onClick={toggleInput}
+              sx={{
+                ...outputButtonSx,
+                justifySelf: "end",
+                ...(inputExpanded && { bgcolor: "#EDF5FF" }),
+              }}
+            >
+              <KeyboardIcon />
+            </IconButton>
+          </Box>
         </Box>
 
         {detail ? (
@@ -372,26 +394,7 @@ export default function PanePage() {
               pb: "env(safe-area-inset-bottom)",
             }}
           >
-            <Tabs
-              aria-label="Panes"
-              value={activeTabsValue}
-              onChange={(_, value) => handlePaneTabChange(String(value))}
-              variant="scrollable"
-              scrollButtons="auto"
-              sx={{ borderBottom: "1px solid", borderColor: "divider" }}
-            >
-              {tabs.map((pane) => (
-                <Tab
-                  key={pane.id}
-                  value={pane.id}
-                  icon={titleIcon(pane.title, { active: pane.id === activeTabsValue })}
-                  iconPosition="start"
-                  label={pane.title || pane.id}
-                  sx={{ textTransform: "none" }}
-                />
-              ))}
-            </Tabs>
-            <Stack direction="row" spacing={1} sx={{ justifyContent: "space-between", alignItems: "center", px: 1.5, py: 0.5 }}>
+            <Box sx={{ px: 1.5, py: 0.5, display: "flex" }}>
               <Button
                 onClick={openWindowMenu}
                 aria-haspopup="menu"
@@ -420,66 +423,66 @@ export default function PanePage() {
                   </MenuItem>
                 ))}
               </Menu>
-              <Button
-                aria-expanded={inputExpanded}
-                aria-controls="pane-input"
-                onClick={() => setInputExpanded(!inputExpanded)}
-                endIcon={<ExpandMoreIcon sx={{ transform: inputExpanded ? "none" : "rotate(180deg)" }} />}
-                sx={{ flexShrink: 0 }}
-              >
-                {inputExpanded ? "Hide input" : "Show input"}
-              </Button>
-            </Stack>
+            </Box>
             <Box
               id="pane-input"
-              hidden={!inputExpanded}
-              sx={{ px: 1.5, pb: 1.5, maxHeight: "40vh", "@supports (height: 100dvh)": { maxHeight: "40dvh" }, overflowY: "auto" }}
+              inert={!inputExpanded}
+              sx={{
+                display: "grid",
+                gridTemplateRows: inputExpanded ? "1fr" : "0fr",
+                transition: "grid-template-rows 240ms ease",
+                "@media (prefers-reduced-motion: reduce)": { transition: "none" },
+              }}
             >
-              <Box sx={{ display: "grid", gridTemplateColumns: "repeat(5, minmax(0, 1fr))", gap: 1, mb: 1.5 }}>
-                {["1", "2", "3", "OK", "Yes"].map((label) => (
-                  <Button
-                    key={label}
-                    variant="outlined"
-                    size="small"
-                    disabled={!allowed.has("send_keys") || busy}
-                    onClick={() => onQuickSend(label)}
-                    sx={{ minWidth: 0, px: 0.5 }}
-                    fullWidth
-                  >
-                    {label}
-                  </Button>
-                ))}
-              </Box>
+              <Box sx={{ minHeight: 0, overflow: "hidden" }}>
+                <Box sx={{ px: 1.5, pb: 1.5, maxHeight: "40vh", "@supports (height: 100dvh)": { maxHeight: "40dvh" }, overflowY: "auto" }}>
+                  <Box sx={{ display: "grid", gridTemplateColumns: "repeat(5, minmax(0, 1fr))", gap: 1, mb: 1.5 }}>
+                    {["1", "2", "3", "OK", "Yes"].map((label) => (
+                      <Button
+                        key={label}
+                        variant="outlined"
+                        size="small"
+                        disabled={!allowed.has("send_keys") || busy}
+                        onClick={() => onQuickSend(label)}
+                        sx={{ minWidth: 0, px: 0.5 }}
+                        fullWidth
+                      >
+                        {label}
+                      </Button>
+                    ))}
+                  </Box>
 
-              <Stack component="form" direction="column" spacing={1} onSubmit={onSendKeys}>
-                <TextField
-                  size="small"
-                  label="keys"
-                  multiline
-                  minRows={3}
-                  maxRows={6}
-                  value={keys}
-                  onChange={(e) => setKeys(e.target.value)}
-                  onFocus={() => setIsKeysFocused(true)}
-                  onBlur={() => setIsKeysFocused(false)}
-                  slotProps={{
-                    htmlInput: {
-                      autoCapitalize: "none",
-                      autoCorrect: "off",
-                      autoComplete: "off",
-                      spellCheck: false,
-                    },
-                  }}
-                  fullWidth
-                  placeholder="Enter"
-                />
-                <Box sx={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gridTemplateRows: "1fr 1fr", gap: 1 }}>
-                  <Button type="submit" variant="contained" fullWidth disabled={!allowed.has("send_keys") || busy} sx={{ gridRow: "1 / 3" }}>send key</Button>
-                  <Button type="button" variant="outlined" fullWidth disabled={!allowed.has("send_keys") || busy} onClick={onSendEnter} sx={{ gridRow: "1 / 3" }}>send enter</Button>
-                  <Button type="button" variant="contained" color="error" fullWidth disabled={!allowed.has("send_keys") || busy} onClick={onClearPrompt}>clear</Button>
-                  <Button type="button" variant="outlined" fullWidth disabled={!allowed.has("send_keys") || busy} onClick={onSendEscape}>ESC</Button>
+                  <Stack component="form" direction="column" spacing={1} onSubmit={onSendKeys}>
+                    <TextField
+                      size="small"
+                      label="keys"
+                      multiline
+                      minRows={3}
+                      maxRows={6}
+                      value={keys}
+                      onChange={(e) => setKeys(e.target.value)}
+                      onFocus={() => setIsKeysFocused(true)}
+                      onBlur={() => setIsKeysFocused(false)}
+                      slotProps={{
+                        htmlInput: {
+                          autoCapitalize: "none",
+                          autoCorrect: "off",
+                          autoComplete: "off",
+                          spellCheck: false,
+                        },
+                      }}
+                      fullWidth
+                      placeholder="Enter"
+                    />
+                    <Box sx={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gridTemplateRows: "1fr 1fr", gap: 1 }}>
+                      <Button type="submit" variant="contained" fullWidth disabled={!allowed.has("send_keys") || busy} sx={{ gridRow: "1 / 3" }}>send key</Button>
+                      <Button type="button" variant="outlined" fullWidth disabled={!allowed.has("send_keys") || busy} onClick={onSendEnter} sx={{ gridRow: "1 / 3" }}>send enter</Button>
+                      <Button type="button" variant="contained" color="error" fullWidth disabled={!allowed.has("send_keys") || busy} onClick={onClearPrompt}>clear</Button>
+                      <Button type="button" variant="outlined" fullWidth disabled={!allowed.has("send_keys") || busy} onClick={onSendEscape}>ESC</Button>
+                    </Box>
+                  </Stack>
                 </Box>
-              </Stack>
+              </Box>
             </Box>
           </Box>
         ) : null}

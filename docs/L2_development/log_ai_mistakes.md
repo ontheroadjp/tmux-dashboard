@@ -84,3 +84,33 @@ impact: 一時検証スクリプトの修正と再実行
 preventable_by: none
 improvement: 全幅の検証はスクロール領域の外接矩形で行う。
 status: open
+
+### 2026-12-16-03 ブラウザー検証で拡張機能のページに接続した
+date: 2026-12-16
+agent: 親
+workflow: task
+step: task Phase 1 Step 3.2
+issue_pr: "#59"
+category: tool_misuse
+detected_by: self
+what_happened: 検証スクリプトが DevTools の一覧の先頭を選び、画面検証用タブの代わりに拡張機能のページに接続した。
+root_cause: 文脈不足
+impact: 一時検証スクリプトの修正と再実行
+preventable_by: none
+improvement: DevTools の対象は page 種別と検証用タブの URL で絞り込む。
+status: open
+
+### 2026-12-16-04 ウィンドウ遷移の完了前にキー送信を検証した
+date: 2026-12-16
+agent: 親
+workflow: task
+step: task Phase 1 Step 3.2
+issue_pr: "#59"
+category: tool_misuse
+detected_by: self
+what_happened: ブラウザー検証でウィンドウ名と出力の更新だけを待って ESC ボタンを押したところ、モバイル表示の確認で期待した送信を捕捉できずタイムアウトした。
+root_cause: 文脈不足
+impact: 一時検証スクリプトの修正と再実行
+preventable_by: none
+improvement: 切り替え先の URL、メニューの閉鎖、入力欄とボタンの操作可能状態を確認してから押す。
+status: open
