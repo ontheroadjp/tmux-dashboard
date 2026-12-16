@@ -234,3 +234,48 @@ impact: マージと本番反映を停止
 preventable_by: none
 improvement: 描画への反映と出力の比較を分離し、取得完了順を逆転させて検証する。
 status: open
+
+### 2026-12-16-13 後発の取得が成功しても保留中の比較を待った
+date: 2026-12-16
+agent: 親
+workflow: task
+step: task Phase 3 再開後レビュー1回目
+issue_pr: "#61 / PR #62"
+category: other
+detected_by: reviewer
+what_happened: 比較用の取得を待っていたため、新しい定期取得が成功しても比較用の取得が保留中は確定・取り消しが表示されなかった。
+root_cause: 文脈不足
+impact: 完了した取得を判定に使う修正とブラウザー再検証
+preventable_by: none
+improvement: 比較用取得を保留したまま定期取得を完了させて検証する。
+status: addressed(#61)
+
+### 2026-12-16-14 末尾の折り返しによるスクロールを判定できなかった
+date: 2026-12-16
+agent: 親
+workflow: task
+step: task Phase 3 再開後レビュー2回目
+issue_pr: "#61 / PR #62"
+category: other
+detected_by: reviewer
+what_happened: 折り返し先の空行がないとき、1行スクロールでキャプチャの行境界が変化したケースを判定できなかった。
+root_cause: 文脈不足
+impact: キャプチャ境界の移動に対応する修正と検証
+preventable_by: none
+improvement: 履歴上限の前後で tmux の実際の出力を採取して検証する。
+status: addressed(#61)
+
+### 2026-12-16-15 同じ内容の行が並ぶと折り返し判定に進まなかった
+date: 2026-12-16
+agent: 親
+workflow: task
+step: task Phase 3 再開後レビュー3回目
+issue_pr: "#61 / PR #62"
+category: other
+detected_by: reviewer
+what_happened: スクロールで押し出された行と新しい折り返し行が偶然一致したケースでは、単一行の判定が失敗すると折り返し判定へ進まなかった。停止記録「2026-12-16-03 同じ行が続く折り返しケースがレビュー上限で残った」を参照。
+root_cause: 文脈不足
+impact: マージと本番反映を停止
+preventable_by: none
+improvement: 単一行でエコーを確定できなかった場合も折り返しを照合し、同一内容の行を含むキャプチャで検証する。
+status: open

@@ -82,3 +82,17 @@ avoidance_idea: 比較には、同じペインの検証取得またはそれ以�
 user_action: なし
 resumed: no
 status: open
+
+### 2026-12-16-03 同じ行が続く折り返しケースがレビュー上限で残った
+date: 2026-12-16
+workflow: task
+stopped_at: task Phase 3 再開後レビュー3回目
+issue_pr: "#61 / PR #62"
+stop_type: review_limit_exceeded
+stop_reason: 3回目のレビューで、スクロール前後に同じ行がある場合に折り返し判定へ進まないケースが残った。ミス記録「2026-12-16-15 同じ内容の行が並ぶと折り返し判定に進まなかった」を参照。
+was_necessary: yes
+could_avoid_by: none
+avoidance_idea: 単一行の候補に一致しなければ、折り返し候補の検証を続ける。
+user_action: なし
+resumed: no
+status: open
