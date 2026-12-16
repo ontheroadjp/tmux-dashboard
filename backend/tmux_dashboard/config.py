@@ -45,6 +45,10 @@ def _parse_bool(value: str, default: bool = False) -> bool:
     return raw in {"1", "true", "yes", "on"}
 
 
+def pane_output_color_enabled() -> bool:
+    return _parse_bool(os.getenv("DASHBOARD_PANE_OUTPUT_COLOR", ""), default=True)
+
+
 def _load_env_file() -> None:
     env_file = os.getenv("DASHBOARD_ENV_FILE", "").strip()
     if not env_file:

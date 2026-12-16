@@ -5,6 +5,8 @@ import shutil
 import subprocess
 from typing import Any, Dict, List
 
+from .config import pane_output_color_enabled
+
 COMMAND_TIMEOUT_SEC = 5
 SENSITIVE_PATTERNS = [
     re.compile(r"(?i)(authorization\s*:\s*bearer)\s+([^\s]+)"),
@@ -207,13 +209,17 @@ def collect_network_state() -> Dict[str, object]:
     }
 
 
-def _capture_pane_output(pane_id: str, lines: int = 200) -> str:
+def _capture_pane_output(pane_id: str, lines: int = 200, *, color: bool = False) -> str:
     if not pane_id:
         return ""
 
+    command = ["tmux", "capture-pane", "-p", "-t", pane_id, "-S", f"-{max(lines, 1)}"]
+    if color:
+        command.append("-e")
+
     try:
         completed = subprocess.run(
-            ["tmux", "capture-pane", "-p", "-t", pane_id, "-S", f"-{max(lines, 1)}"],
+            command,
             check=False,
             capture_output=True,
             text=True,
@@ -328,9 +334,14 @@ def collect_pane_detail(pane_id: str) -> Dict[str, Any] | None:
         if detail is None:
             return None
 
-    return {
+    result = {
         "session": detail["session"],
         "window": detail["window"],
         "pane": detail["pane"],
         "output": _capture_pane_output(pane_id),
     }
+    if pane_output_color_enabled():
+        colored_output = _capture_pane_output(pane_id, color=True)
+        if "\x1b[" in colored_output:
+            result["output_ansi"] = colored_output
+    return result
