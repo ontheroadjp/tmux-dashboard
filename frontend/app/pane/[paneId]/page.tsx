@@ -411,8 +411,8 @@ export default function PanePage() {
             ref={outputRef}
             role="region"
             aria-label="Pane output"
-            tabIndex={0}
             sx={{
+              minHeight: 0,
               p: 1.5,
               paddingBottom: `${OUTPUT_BUTTON_SIZE + 2 * OUTPUT_BUTTON_INSET + (showFollowUp ? FOLLOW_UP_BUTTON_HEIGHT + FOLLOW_UP_BUTTON_GAP : 0)}px`,
               overflow: "auto",
@@ -425,6 +425,8 @@ export default function PanePage() {
               fontSize: 13,
               whiteSpace: "pre-wrap",
               overflowWrap: "anywhere",
+              userSelect: "text",
+              WebkitUserSelect: "text",
             }}
           >
             {detail?.output_ansi
