@@ -19,4 +19,5 @@
 
 ## 変更履歴（git log より自動生成）
 
-- 246ad7b refactor(#79): split PanePage into dedicated components and hooks
+- ac182ff feat(#97): add quick-send Up, Down, and Enter buttons to pane footer
+- f575c27 refactor(#79): split PanePage into dedicated components and hooks (#86)

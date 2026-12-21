@@ -27,7 +27,8 @@
 
 ## 変更履歴（git log より自動生成）
 
-- 5a894ea feat(#89): stop polling /api/snapshot on pane detail page
+- ac182ff feat(#97): add quick-send Up, Down, and Enter buttons to pane footer
+- d140769 feat(#89): stop polling /api/snapshot on pane detail page (#94)
 - f575c27 refactor(#79): split PanePage into dedicated components and hooks (#86)
 - 196c4cd refactor(#78): centralize theme provider, auth session hook, and split top page (#85)
 - 1e06a90 feat(#81): insert selected popup command into input field (#82)
@@ -36,4 +37,3 @@
 - fcc4a15 feat(#69): add pane sidebar switcher and quick command popup (#70)
 - a1eb5d3 fix: allow text selection in pane output on iOS
 - 08f1ef5 feat(#67): add an opt-in Alacritty pane palette (#68)
-- c1cfb70 feat(#65): preserve terminal colors in pane output (#66)
