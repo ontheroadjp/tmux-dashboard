@@ -18,12 +18,13 @@ tmux セッション・ウィンドウ・ペイン情報、ネットワーク状
 
 - `backend/tmux_dashboard/collectors.py:41-97`（`_normalize_pid`, `_parse_ps_line`, `_ps_details_map`, `_ps_details`）
 - `backend/tmux_dashboard/collectors.py:100-209`（`collect_tmux_state`）
-- `backend/tmux_dashboard/collectors.py:212-291`（`collect_session_windows`）
+- `backend/tmux_dashboard/collectors.py:211-290`（`collect_session_windows`）
 - `backend/tmux_dashboard/collectors.py:458-485`（`collect_pane_detail`）
 
 ## 変更履歴（git log より自動生成）
 
-- 5a894ea feat(#89): stop polling /api/snapshot on pane detail page
+- 17c54b6 feat(#91): batch ps lookup in collect_tmux_state
+- d140769 feat(#89): stop polling /api/snapshot on pane detail page (#94)
 - 08f1ef5 feat(#67): add an opt-in Alacritty pane palette (#68)
 - c1cfb70 feat(#65): preserve terminal colors in pane output (#66)
 - 695ddb9 [/performance] Add pane-detail fast path to avoid full tmux snapshot
