@@ -58,11 +58,11 @@ subprocess timeout は 5 秒で、timeout と一般 failure を code で区別�
 
 browser は既定で same-origin `/api` を呼ぶ。login Route Handler は backend token を `tmux_dashboard_token` cookie に保存し、以降の handler は Bearer header に変換する。
 
-根拠: `frontend/lib/api.ts:1-16`, `frontend/app/api/auth/login/route.ts:43-55`, `frontend/app/api/_shared.ts:11-20`
+根拠: `frontend/lib/api.ts:1-21`, `frontend/app/api/auth/login/route.ts:43-50`, `frontend/app/api/_shared.ts:14-49`
 
 backend base URL は `BACKEND_API_BASE` を優先し、未設定時は development `127.0.0.1:5001`、production `127.0.0.1:10323` である。
 
-根拠: `frontend/app/api/_shared.ts:3-4`
+根拠: `frontend/app/api/_shared.ts:3-5`
 
 ### Dashboard
 
@@ -98,7 +98,7 @@ bootstrap は既存 backend venv の作成時と実行時の Python major/minor 
 
 永続 database model はない。API response の中心は runtime snapshot であり、session -> windows -> panes の nested structure と network collections を持つ。
 
-根拠: `backend/tmux_dashboard/collectors.py:97-154`, `frontend/lib/api.ts:17-59`
+根拠: `backend/tmux_dashboard/collectors.py:97-154`, `frontend/lib/api.ts:23-86`
 
 ## 未確認事項
 

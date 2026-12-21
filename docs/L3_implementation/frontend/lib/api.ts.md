@@ -21,3 +21,15 @@
 - `frontend/lib/api.ts:23-86`（共有型 `ProcessInfo`, `PaneInfo`, `Snapshot`, `AuthSession`, `PaneDetail`）
 - `frontend/lib/api.ts:88-120`（共通ヘルパー `requestApi`, `assertAuthorizedAndOk`, `parseJsonSafely`）
 - `frontend/lib/api.ts:122-211`（公開 API 関数）
+
+## 変更履歴（git log より自動生成）
+
+- 91c14f9 refactor(#77): consolidate frontend API client and route handler helpers
+- 08f1ef5 feat(#67): add an opt-in Alacritty pane palette (#68)
+- c1cfb70 feat(#65): preserve terminal colors in pane output (#66)
+- 8b74407 [/task:wip] Phase 1 complete
+- 54b867a [/task:wip] Phase 1 complete
+- e502911 feat(auth): switch dashboard to backend token authentication
+- 437c98f [/task:wip] Phase 1 complete
+- 0d97855 [/task:wip] Phase 1 complete
+- 70c4827 [/task:wip] Phase 1 complete

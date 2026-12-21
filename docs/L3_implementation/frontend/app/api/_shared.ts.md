@@ -17,3 +17,9 @@ Next.js Route Handlers（`frontend/app/api/`）間で共有するバックエン
 ## 根拠コード
 - `frontend/app/api/_shared.ts:1-49`（定数・URL・認証ヘッダ・Cookie ヘルパー）
 - `frontend/app/api/_shared.ts:51-106`（`backendErrorResponse`, `readJsonBody`, `proxyToBackend`）
+
+## 変更履歴（git log より自動生成）
+
+- 91c14f9 refactor(#77): consolidate frontend API client and route handler helpers
+- dc5eb8a Separate dev/prod ports and add dev-up script
+- c2dea3d [/task:wip] Phase 1 complete

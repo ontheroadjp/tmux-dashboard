@@ -11,3 +11,10 @@
 
 ## 根拠コード
 - `frontend/app/api/panes/[paneId]/route.ts:1-7`
+
+## 変更履歴（git log より自動生成）
+
+- 91c14f9 refactor(#77): consolidate frontend API client and route handler helpers
+- b2f4b2a [/security:wip] Phase 5 complete
+- c2dea3d [/task:wip] Phase 1 complete
+- 54b867a [/task:wip] Phase 1 complete

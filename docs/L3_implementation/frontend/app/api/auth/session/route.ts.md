@@ -13,3 +13,10 @@
 
 ## 根拠コード
 - `frontend/app/api/auth/session/route.ts:1-46`
+
+## 変更履歴（git log より自動生成）
+
+- 91c14f9 refactor(#77): consolidate frontend API client and route handler helpers
+- b2f4b2a [/security:wip] Phase 5 complete
+- c2dea3d [/task:wip] Phase 1 complete
+- e502911 feat(auth): switch dashboard to backend token authentication
