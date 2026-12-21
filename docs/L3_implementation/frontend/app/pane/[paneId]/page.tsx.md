@@ -26,7 +26,8 @@
 
 ## 変更履歴（git log より自動生成）
 
-- 246ad7b refactor(#79): split PanePage into dedicated components and hooks
+- 5a894ea feat(#89): stop polling /api/snapshot on pane detail page
+- f575c27 refactor(#79): split PanePage into dedicated components and hooks (#86)
 - 196c4cd refactor(#78): centralize theme provider, auth session hook, and split top page (#85)
 - 1e06a90 feat(#81): insert selected popup command into input field (#82)
 - 2ba4c8a feat(#73): allow editing tabs and commands in quick command popup (#74)
@@ -35,4 +36,3 @@
 - a1eb5d3 fix: allow text selection in pane output on iOS
 - 08f1ef5 feat(#67): add an opt-in Alacritty pane palette (#68)
 - c1cfb70 feat(#65): preserve terminal colors in pane output (#66)
-- 81d3527 feat(#63): refine pane controls and start at the latest output (#64)

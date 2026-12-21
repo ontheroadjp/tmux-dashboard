@@ -15,9 +15,10 @@ browser は通常 Next.js の same-origin `/api/*` を呼び、Route Handler が
 | GET | `/api/auth/session` | Bearer | authenticated、user | `backend/tmux_dashboard/routes.py:116-122` |
 | POST | `/api/auth/logout` | 実質不要 | `{"ok": true}` | `backend/tmux_dashboard/routes.py:124-126` |
 | GET | `/api/snapshot` | Bearer | tmux、network、allowed_actions | `backend/tmux_dashboard/routes.py:128-140` |
-| GET | `/api/panes/<pane_id>` | Bearer | session、window、pane、output | `backend/tmux_dashboard/routes.py:142-152` |
-| POST | `/api/actions/<action>` | Bearer | tmux action result | `backend/tmux_dashboard/routes.py:154-182` |
-| OPTIONS | `/api/actions/<action>` | 不要 | 204 | `backend/tmux_dashboard/routes.py:154-157` |
+| GET | `/api/panes/<pane_id>` | Bearer | session、window、pane、output、allowed_actions | `backend/tmux_dashboard/routes.py:143-153` |
+| GET | `/api/sessions/<session_name>/windows` | Bearer | session、windows（window・pane 一覧） | `backend/tmux_dashboard/routes.py:155-165` |
+| POST | `/api/actions/<action>` | Bearer | tmux action result | `backend/tmux_dashboard/routes.py:167-195` |
+| OPTIONS | `/api/actions/<action>` | 不要 | 204 | `backend/tmux_dashboard/routes.py:167-170` |
 
 ## Authentication
 
@@ -77,13 +78,37 @@ logout は backend call の成否にかかわらず cookie を削除する。bac
   "session": {},
   "window": {},
   "pane": {},
-  "output": "string"
+  "output": "string",
+  "allowed_actions": []
 }
 ```
 
-`output` はプレーンテキスト。`output_ansi` は色付きキャプチャに ANSI 制御シーケンスが含まれる場合に追加される。拡張カラーの読み取りに成功すると `output_palette` に `foreground`、`background`、`ansi`（通常色から高輝度色までの順に 16 要素）を含める。TOML で省略された要素は Alacritty の組み込み既定色で補う。pane が存在しない場合は 404。
+`output` はプレーンテキスト。`output_ansi` は色付きキャプチャに ANSI 制御シーケンスが含まれる場合に追加される。拡張カラーの読み取りに成功すると `output_palette` に `foreground`、`background`、`ansi`（通常色から高輝度色までの順に 16 要素）を含める。TOML で省略された要素は Alacritty の組み込み既定色で補う。`allowed_actions` は許可済み action 名のソート済み配列。pane が存在しない場合は 404。
 
-根拠: `backend/tmux_dashboard/routes.py:142-152`, `backend/tmux_dashboard/collectors.py:326-353`
+根拠: `backend/tmux_dashboard/routes.py:143-153`, `backend/tmux_dashboard/collectors.py:407-434`
+
+## Session Windows Response
+
+```json
+{
+  "ok": true,
+  "session": "string",
+  "windows": [
+    {
+      "id": "@1",
+      "index": 0,
+      "name": "string",
+      "active": true,
+      "pane_count": 1,
+      "panes": []
+    }
+  ]
+}
+```
+
+対象セッションのみの window / pane 一覧を tmux から直接収集して返す軽量エンドポイント（network 収集・他セッション収集・ペイン毎の `ps` 実行を行わない）。session が存在しない場合は 404。Next.js Route Handler は `/api/sessions/[sessionName]/windows` で中継する。
+
+根拠: `backend/tmux_dashboard/routes.py:155-165`, `backend/tmux_dashboard/collectors.py:155-234`, `frontend/app/api/sessions/[sessionName]/windows/route.ts:1-10`
 
 ## Action Request
 

@@ -25,7 +25,8 @@
 
 ## 変更履歴（git log より自動生成）
 
-- 91c14f9 refactor(#77): consolidate frontend API client and route handler helpers
+- 5a894ea feat(#89): stop polling /api/snapshot on pane detail page
+- 666cea5 refactor(#77): consolidate frontend API client and route handler helpers (#84)
 - 08f1ef5 feat(#67): add an opt-in Alacritty pane palette (#68)
 - c1cfb70 feat(#65): preserve terminal colors in pane output (#66)
 - 8b74407 [/task:wip] Phase 1 complete

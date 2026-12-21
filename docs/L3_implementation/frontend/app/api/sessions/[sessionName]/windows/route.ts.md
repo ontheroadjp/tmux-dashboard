@@ -12,3 +12,7 @@
 
 ## 根拠コード
 - `frontend/app/api/sessions/[sessionName]/windows/route.ts:1-10`
+
+## 変更履歴（git log より自動生成）
+
+- 5a894ea feat(#89): stop polling /api/snapshot on pane detail page

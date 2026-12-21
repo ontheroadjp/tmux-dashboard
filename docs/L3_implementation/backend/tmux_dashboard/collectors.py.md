@@ -16,3 +16,14 @@ tmux セッション・ウィンドウ・ペイン情報、ネットワーク状
 
 - `backend/tmux_dashboard/collectors.py:155-234`（`collect_session_windows`）
 - `backend/tmux_dashboard/collectors.py:407-434`（`collect_pane_detail`）
+
+## 変更履歴（git log より自動生成）
+
+- 5a894ea feat(#89): stop polling /api/snapshot on pane detail page
+- 08f1ef5 feat(#67): add an opt-in Alacritty pane palette (#68)
+- c1cfb70 feat(#65): preserve terminal colors in pane output (#66)
+- 695ddb9 [/performance] Add pane-detail fast path to avoid full tmux snapshot
+- b24214b fix(security): harden auth, action errors, and command handling
+- a41cc7a [/task:wip] Phase 1 complete
+- 54b867a [/task:wip] Phase 1 complete
+- 70c4827 [/task:wip] Phase 1 complete

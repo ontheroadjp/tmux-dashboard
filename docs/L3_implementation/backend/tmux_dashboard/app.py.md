@@ -14,3 +14,15 @@
 
 ## 根拠コード
 - `backend/tmux_dashboard/app.py:1-35`
+
+## 変更履歴（git log より自動生成）
+
+- 5a894ea feat(#89): stop polling /api/snapshot on pane detail page
+- 2bb406d Revert "Merge pull request #32 from ontheroadjp/feat/cert-dashboard-phase1"
+- e552836 [/task:wip] Phase 1 complete
+- 73317ec refactor(backend): split app wiring and action dispatch
+- b24214b fix(security): harden auth, action errors, and command handling
+- 1f0f324 Use backend/frontend env profiles for dev and prod runtime
+- 54b867a [/task:wip] Phase 1 complete
+- e502911 feat(auth): switch dashboard to backend token authentication
+- 70c4827 [/task:wip] Phase 1 complete

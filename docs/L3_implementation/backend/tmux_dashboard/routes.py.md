@@ -23,3 +23,13 @@ Flask アプリケーション上の全 `/api/*` エンドポイント、CORS �
 
 ## 根拠コード
 - `backend/tmux_dashboard/routes.py:58-195`
+
+## 変更履歴（git log より自動生成）
+
+- 5a894ea feat(#89): stop polling /api/snapshot on pane detail page
+- c9263c9 fix(security): prefer X-Real-IP over X-Forwarded-For for rate limit IP resolution
+- 2bb406d Revert "Merge pull request #32 from ontheroadjp/feat/cert-dashboard-phase1"
+- e552836 [/task:wip] Phase 1 complete
+- 19364c4 [/refactor] Extract route-level helper functions in backend routes
+- b2f4b2a [/security:wip] Phase 5 complete
+- 73317ec refactor(backend): split app wiring and action dispatch

@@ -27,4 +27,5 @@
 
 ## 変更履歴（git log より自動生成）
 
-- 246ad7b refactor(#79): split PanePage into dedicated components and hooks
+- 5a894ea feat(#89): stop polling /api/snapshot on pane detail page
+- f575c27 refactor(#79): split PanePage into dedicated components and hooks (#86)
