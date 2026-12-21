@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { fetchPaneDetail, fetchSessionWindows, type PaneDetail } from "../../../lib/api";
+import { useDocumentVisibility } from "../../../lib/useDocumentVisibility";
 
 const POLL_MS = 3000;
 
@@ -42,6 +43,7 @@ export function usePanePolling({
   const [allowedActions, setAllowedActions] = useState<string[]>([]);
   const [error, setError] = useState("");
   const [outputLoad, setOutputLoad] = useState(0);
+  const isVisible = useDocumentVisibility();
 
   const selectedPaneRef = useRef<PaneSelection>({ paneId: paneIdParam });
   const nextLoadRef = useRef(0);
@@ -124,7 +126,7 @@ export function usePanePolling({
   }, [paneIdParam, selectPane]);
 
   useEffect(() => {
-    if (!isAuthenticated) {
+    if (!isAuthenticated || !isVisible || pollingPaused) {
       return;
     }
 
@@ -135,13 +137,11 @@ export function usePanePolling({
 
     void load(targetPaneId);
     const timer = window.setInterval(() => {
-      if (!pollingPaused) {
-        void load(targetPaneId);
-      }
+      void load(targetPaneId);
     }, POLL_MS);
 
     return () => window.clearInterval(timer);
-  }, [isAuthenticated, activePaneId, paneIdParam, pollingPaused, load]);
+  }, [isAuthenticated, isVisible, activePaneId, paneIdParam, pollingPaused, load]);
 
   useEffect(() => {
     if (!drawerOpen || !isAuthenticated || !currentSessionName) {

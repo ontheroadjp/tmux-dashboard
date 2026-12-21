@@ -21,6 +21,7 @@ import BoltIcon from "@mui/icons-material/Bolt";
 import LogoutIcon from "@mui/icons-material/Logout";
 import { API_LABEL, fetchSnapshot, type Snapshot } from "../lib/api";
 import { useAuthSession } from "../lib/useAuthSession";
+import { useDocumentVisibility } from "../lib/useDocumentVisibility";
 import { LoginCard } from "./_components/LoginCard";
 import { NetworkPanel } from "./_components/NetworkPanel";
 import { TmuxPanel } from "./_components/TmuxPanel";
@@ -41,6 +42,7 @@ export default function Page() {
     signOut,
     markUnauthorized,
   } = useAuthSession();
+  const isVisible = useDocumentVisibility();
 
   const load = useCallback(async () => {
     try {
@@ -59,7 +61,7 @@ export default function Page() {
   }, [markUnauthorized]);
 
   useEffect(() => {
-    if (!isAuthenticated) {
+    if (!isAuthenticated || !isVisible) {
       return;
     }
     void load();
@@ -67,7 +69,7 @@ export default function Page() {
       void load();
     }, POLL_MS);
     return () => window.clearInterval(timer);
-  }, [isAuthenticated, load]);
+  }, [isAuthenticated, isVisible, load]);
 
   async function onLogin(username: string, password: string): Promise<boolean> {
     const ok = await signIn(username, password);

@@ -42,7 +42,7 @@
 |---|---|---|
 | `frontend/app/layout.tsx` | root layout・`AppRouterCacheProvider`・`DashboardThemeProvider` のマウント | `frontend/app/layout.tsx:1-30` |
 | `frontend/app/_components/` | 共通テーマプロバイダーとトップページ分割コンポーネント（`DashboardThemeProvider`, `LoginCard`, `TmuxPanel`, `NetworkPanel`） | `frontend/app/_components/` |
-| `frontend/app/page.tsx` | 認証状態・snapshot ポーリング・トップ画面オーケストレーション | `frontend/app/page.tsx:1-147` |
+| `frontend/app/page.tsx` | 認証状態・snapshot ポーリング・トップ画面オーケストレーション | `frontend/app/page.tsx:1-159` |
 | `frontend/app/pane/[paneId]/page.tsx` | ペイン詳細画面（出力描画・フローティング操作・フォローアップ制御のオーケストレーション） | `frontend/app/pane/[paneId]/page.tsx` |
 | `frontend/app/pane/[paneId]/usePanePolling.ts` | ペイン詳細の3秒ポーリング、ドロワー開放時のセッション内ウィンドウ一覧オンデマンド取得、選択・レース制御フック | `frontend/app/pane/[paneId]/usePanePolling.ts` |
 | `frontend/app/pane/[paneId]/PaneSwitcherDrawer.tsx` | ウィンドウ・ペイン切り替え用左サイドバー `Drawer` | `frontend/app/pane/[paneId]/PaneSwitcherDrawer.tsx` |
@@ -51,12 +51,13 @@
 | `frontend/app/api/` | backend proxy と cookie session | `frontend/app/api/_shared.ts`, `frontend/app/api/auth/login/route.ts` |
 | `frontend/lib/api.ts` | browser-side API client と型定義 | `frontend/lib/api.ts:1-211` |
 | `frontend/lib/useAuthSession.ts` | トップ画面・ペイン詳細画面で共有する認証セッション状態フック | `frontend/lib/useAuthSession.ts:1-96` |
+| `frontend/lib/useDocumentVisibility.ts` | トップ画面・ペイン詳細画面で共有するブラウザタブ可視状態フック | `frontend/lib/useDocumentVisibility.ts:1-22` |
 | `frontend/lib/command-presets.ts` | コマンドプリセットの状態更新と `localStorage` 永続化 | `frontend/lib/command-presets.ts` |
 | `frontend/lib/terminal-colors.ts` | ANSI SGR カラーパーサとデフォルト配色計算 | `frontend/lib/terminal-colors.ts` |
 | `frontend/lib/theme.ts` | MUI theme | `frontend/lib/theme.ts` |
 | `frontend/lib/titleIcon.tsx` | pane title に応じた icon 選択 | `frontend/lib/titleIcon.tsx` |
 | `frontend/vitest.config.ts` / `vitest.setup.ts` | Vitest・jsdom・React Testing Library テスト設定 | `frontend/vitest.config.ts`, `frontend/vitest.setup.ts` |
-| `frontend/**/*.test.{ts,tsx}` | frontend のユニットテスト・コンポーネントテスト | `frontend/lib/api.test.ts`, `frontend/lib/useAuthSession.test.ts`, `frontend/app/api/_shared.test.ts`, `frontend/app/page.test.tsx`, `frontend/lib/terminal-colors.test.ts`, `frontend/lib/command-presets.test.ts`, `frontend/app/pane/[paneId]/CommandDialog.test.tsx`, `frontend/app/pane/[paneId]/page.test.tsx` |
+| `frontend/**/*.test.{ts,tsx}` | frontend のユニットテスト・コンポーネントテスト | `frontend/lib/api.test.ts`, `frontend/lib/useAuthSession.test.ts`, `frontend/lib/useDocumentVisibility.test.ts`, `frontend/app/api/_shared.test.ts`, `frontend/app/page.test.tsx`, `frontend/lib/terminal-colors.test.ts`, `frontend/lib/command-presets.test.ts`, `frontend/app/pane/[paneId]/CommandDialog.test.tsx`, `frontend/app/pane/[paneId]/page.test.tsx` |
 
 ## 追跡対象と生成物
 
