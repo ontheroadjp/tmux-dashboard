@@ -8,3 +8,11 @@
 根拠コード
 
 - `frontend/app/layout.tsx:1-30`
+
+## 変更履歴（git log より自動生成）
+
+- c6eb235 refactor(#78): centralize theme provider, auth session hook, and split top page
+- 0eb1e8c fix(frontend): disable mobile format auto-detection
+- 53e779a [/task:wip] Phase 1 complete
+- 222b6ea [/task:wip] Phase 1 complete
+- 70c4827 [/task:wip] Phase 1 complete

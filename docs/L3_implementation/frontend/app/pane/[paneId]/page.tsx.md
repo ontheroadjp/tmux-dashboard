@@ -17,7 +17,8 @@
 
 ## 変更履歴（git log より自動生成）
 
-- d7f0756 feat(#81): insert selected popup command into input field
+- c6eb235 refactor(#78): centralize theme provider, auth session hook, and split top page
+- 1e06a90 feat(#81): insert selected popup command into input field (#82)
 - 2ba4c8a feat(#73): allow editing tabs and commands in quick command popup (#74)
 - be15318 fix(#71): hide Send Enter and Cancel buttons on empty Send Key (#72)
 - fcc4a15 feat(#69): add pane sidebar switcher and quick command popup (#70)
@@ -26,4 +27,3 @@
 - c1cfb70 feat(#65): preserve terminal colors in pane output (#66)
 - 81d3527 feat(#63): refine pane controls and start at the latest output (#64)
 - 89a772f feat(#61): separate sending pane input from confirmation (#62)
-- 3a5ac2d feat(#59): float pane controls over terminal output (#60)

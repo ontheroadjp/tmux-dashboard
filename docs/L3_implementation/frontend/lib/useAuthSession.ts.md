@@ -9,3 +9,7 @@
 根拠コード
 
 - `frontend/lib/useAuthSession.ts:1-96`
+
+## 変更履歴（git log より自動生成）
+
+- c6eb235 refactor(#78): centralize theme provider, auth session hook, and split top page

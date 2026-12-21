@@ -10,3 +10,16 @@
 根拠コード
 
 - `frontend/app/page.tsx:1-147`
+
+## 変更履歴（git log より自動生成）
+
+- c6eb235 refactor(#78): centralize theme provider, auth session hook, and split top page
+- 2bb406d Revert "Merge pull request #32 from ontheroadjp/feat/cert-dashboard-phase1"
+- e552836 [/task:wip] Phase 1 complete
+- c2dea3d [/task:wip] Phase 1 complete
+- a41cc7a [/task:wip] Phase 1 complete
+- bff9e18 [/task:wip] Phase 1 complete
+- de83a1b [/task:wip] Phase 1 complete
+- 54b867a [/task:wip] Phase 1 complete
+- e502911 feat(auth): switch dashboard to backend token authentication
+- 437c98f [/task:wip] Phase 1 complete
