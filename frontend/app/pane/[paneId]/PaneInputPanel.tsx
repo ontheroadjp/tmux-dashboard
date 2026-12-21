@@ -2,9 +2,20 @@
 
 import type { FormEvent } from "react";
 import { Box, Button, Stack, TextField } from "@mui/material";
+import ArrowDownwardIcon from "@mui/icons-material/ArrowDownward";
+import ArrowUpwardIcon from "@mui/icons-material/ArrowUpward";
+import KeyboardReturnIcon from "@mui/icons-material/KeyboardReturn";
 import TerminalIcon from "@mui/icons-material/Terminal";
 
 const QUICK_SEND_LABELS = ["1", "2", "3", "OK", "Yes"] as const;
+
+const QUICK_SEND_KEYS = [
+  { key: "Up", label: "Up", Icon: ArrowUpwardIcon },
+  { key: "Down", label: "Down", Icon: ArrowDownwardIcon },
+  { key: "Enter", label: "Enter", Icon: KeyboardReturnIcon },
+] as const;
+
+export type QuickSendKey = (typeof QUICK_SEND_KEYS)[number]["key"];
 
 type PaneInputPanelProps = {
   expanded: boolean;
@@ -16,6 +27,7 @@ type PaneInputPanelProps = {
   onKeysFocusChange: (focused: boolean) => void;
   onSendKeys: (e: FormEvent) => void;
   onQuickSend: (text: string) => void;
+  onQuickSendKey: (key: QuickSendKey) => void;
   onClearDraft: () => void;
   onSendEscape: () => void;
 };
@@ -30,6 +42,7 @@ export function PaneInputPanel({
   onKeysFocusChange,
   onSendKeys,
   onQuickSend,
+  onQuickSendKey,
   onClearDraft,
   onSendEscape,
 }: PaneInputPanelProps) {
@@ -44,18 +57,43 @@ export function PaneInputPanel({
         pb: "env(safe-area-inset-bottom)",
       }}
     >
-      <Box sx={{ px: 1.5, py: 0.5, display: "flex" }}>
-        <Button
-          variant="outlined"
-          size="small"
-          startIcon={<TerminalIcon fontSize="small" />}
-          onClick={onOpenCommandDialog}
-          aria-haspopup="dialog"
-          aria-expanded={commandDialogOpen}
-          aria-controls={commandDialogOpen ? "pane-command-dialog" : undefined}
-        >
-          コマンド
-        </Button>
+      <Box
+        sx={{
+          px: 1.5,
+          py: 0.5,
+          display: "grid",
+          gridTemplateColumns: "repeat(5, minmax(0, 1fr))",
+          gap: 1,
+          alignItems: "center",
+        }}
+      >
+        <Box sx={{ gridColumn: "1 / span 2", display: "flex" }}>
+          <Button
+            variant="outlined"
+            size="small"
+            startIcon={<TerminalIcon fontSize="small" />}
+            onClick={onOpenCommandDialog}
+            aria-haspopup="dialog"
+            aria-expanded={commandDialogOpen}
+            aria-controls={commandDialogOpen ? "pane-command-dialog" : undefined}
+          >
+            コマンド
+          </Button>
+        </Box>
+        {QUICK_SEND_KEYS.map(({ key, label, Icon }) => (
+          <Button
+            key={key}
+            variant="outlined"
+            size="small"
+            aria-label={label}
+            disabled={!canSendKeys}
+            onClick={() => onQuickSendKey(key)}
+            sx={{ minWidth: 0, px: 0.5 }}
+            fullWidth
+          >
+            <Icon fontSize="small" />
+          </Button>
+        ))}
       </Box>
       <Box
         id="pane-input"
