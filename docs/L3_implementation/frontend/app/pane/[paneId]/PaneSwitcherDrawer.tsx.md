@@ -17,3 +17,7 @@
 
 ## 根拠コード
 - `frontend/app/pane/[paneId]/PaneSwitcherDrawer.tsx:1-150`
+
+## 変更履歴（git log より自動生成）
+
+- 246ad7b refactor(#79): split PanePage into dedicated components and hooks
