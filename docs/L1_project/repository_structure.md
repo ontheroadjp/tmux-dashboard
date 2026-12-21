@@ -46,8 +46,11 @@
 | `frontend/app/api/` | backend proxy と cookie session | `frontend/app/api/_shared.ts`, `frontend/app/api/auth/login/route.ts` |
 | `frontend/lib/api.ts` | browser-side API client と型定義 | `frontend/lib/api.ts:1-190` |
 | `frontend/lib/command-presets.ts` | コマンドプリセットの状態更新と `localStorage` 永続化 | `frontend/lib/command-presets.ts` |
+| `frontend/lib/terminal-colors.ts` | ANSI SGR カラーパーサとデフォルト配色計算 | `frontend/lib/terminal-colors.ts` |
 | `frontend/lib/theme.ts` | MUI theme | `frontend/lib/theme.ts` |
 | `frontend/lib/titleIcon.tsx` | pane title に応じた icon 選択 | `frontend/lib/titleIcon.tsx` |
+| `frontend/vitest.config.ts` / `vitest.setup.ts` | Vitest・jsdom・React Testing Library テスト設定 | `frontend/vitest.config.ts`, `frontend/vitest.setup.ts` |
+| `frontend/**/*.test.{ts,tsx}` | frontend のユニットテスト・コンポーネントテスト | `frontend/lib/terminal-colors.test.ts`, `frontend/lib/command-presets.test.ts`, `frontend/app/pane/[paneId]/CommandDialog.test.tsx` |
 
 ## 追跡対象と生成物
 

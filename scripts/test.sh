@@ -8,9 +8,9 @@ usage() {
   cat <<'EOF'
 Usage: ./scripts/test.sh [all|backend|frontend]
 
-all      Run backend pytest + frontend typecheck/build
+all      Run backend pytest + frontend typecheck/test/build
 backend  Run backend pytest only
-frontend Run frontend typecheck/build only
+frontend Run frontend typecheck/test/build only
 EOF
 }
 
@@ -30,14 +30,15 @@ run_backend() {
 
 run_frontend() {
   echo "[test] frontend: start"
-  if [ ! -x "$REPO_ROOT/frontend/node_modules/.bin/next" ]; then
-    echo "[test][error] frontend dependencies missing: frontend/node_modules/.bin/next" >&2
+  if [ ! -x "$REPO_ROOT/frontend/node_modules/.bin/next" ] || [ ! -x "$REPO_ROOT/frontend/node_modules/.bin/vitest" ]; then
+    echo "[test][error] frontend dependencies missing in frontend/node_modules/.bin" >&2
     echo "[test][hint] cd frontend && npm install" >&2
     exit 1
   fi
   (
     cd "$REPO_ROOT/frontend"
     npm run typecheck
+    npm test
     npm run build
   )
   echo "[test] frontend: ok"

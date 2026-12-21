@@ -2,9 +2,9 @@
 
 ## Test Strategy
 
-Backend は pytest で API、認証、action、collector の振る舞いを検証する。Frontend は TypeScript typecheck と Next.js production build を CI gate とする。
+Backend は pytest で API、認証、action、collector の振る舞いを検証する。Frontend は TypeScript typecheck、Vitest + React Testing Library による unit/component test、Next.js production build を CI gate とする。
 
-根拠: `.github/workflows/ci.yml:9-44`, `backend/tests/`, `frontend/package.json:scripts`
+根拠: `.github/workflows/ci.yml:9-46`, `backend/tests/`, `frontend/package.json:scripts`, `frontend/vitest.config.ts`
 
 ## 実行方法
 
@@ -33,10 +33,11 @@ CI 相当の個別 command:
 ```bash
 cd backend && ./venv/bin/pytest -q
 cd frontend && npm run typecheck
+cd frontend && npm test
 cd frontend && npm run build
 ```
 
-根拠: `.github/workflows/ci.yml:24-25`, `.github/workflows/ci.yml:41-44`
+根拠: `.github/workflows/ci.yml:24-25`, `.github/workflows/ci.yml:41-46`
 
 ## Backend Coverage
 
@@ -48,15 +49,19 @@ cd frontend && npm run build
 
 ## Frontend Coverage
 
-`npm run typecheck` は strict TypeScript check、`npm run build` は Next.js production build を検証する。unit test、component test、E2E test の script と framework は存在しない。
+`npm run typecheck` は strict TypeScript check、`npm test` は Vitest + `jsdom` + React Testing Library による unit/component test、`npm run build` は Next.js production build を検証する。
 
-根拠: `frontend/package.json:5-25`, `frontend/tsconfig.json:2-19`
+- ANSI SGR カラーパーサとデフォルト配色計算。根拠: `frontend/lib/terminal-colors.test.ts`
+- コマンドプリセットのパース、ストレージ入出力、タブ/コマンド操作。根拠: `frontend/lib/command-presets.test.ts`
+- `CommandDialog` のタブ切替、コマンド選択、編集モード CRUD/並べ替え/削除確認、保存失敗警告。根拠: `frontend/app/pane/[paneId]/CommandDialog.test.tsx`
+
+根拠: `frontend/package.json:5-34`, `frontend/tsconfig.json:2-19`, `frontend/vitest.config.ts:1-12`
 
 ## Coverage Policy
 
-coverage threshold や coverage report command は定義されていない。変更時は blast radius に応じて既存 pytest を追加し、frontend は最低限 typecheck/build を通す。
+coverage threshold や coverage report command は定義されていない。変更時は blast radius に応じて既存 pytest・Vitest テストを追加し、frontend は typecheck/test/build を通す。
 
 ## 未確認事項
 
-- frontend の操作フローを自動検証する方針。理由: test runner と E2E framework がない。確認先: 将来の `frontend/package.json:scripts` と CI workflow。
-- 数値 coverage 目標。理由: pytest coverage plugin と CI threshold がない。確認先: `backend/requirements.txt` と `.github/workflows/ci.yml`。
+- frontend の E2E テスト方針。理由: E2E framework がない。確認先: 将来の `frontend/package.json:scripts` と CI workflow。
+- 数値 coverage 目標。理由: pytest/Vitest の coverage threshold が CI に定義されていない。確認先: `backend/requirements.txt`、`frontend/vitest.config.ts`、`.github/workflows/ci.yml`。

@@ -78,6 +78,7 @@ Test:
 ./scripts/test.sh
 ./scripts/test.sh backend
 ./scripts/test.sh frontend
+cd frontend && npm test
 bash scripts/tests/test_venv.sh
 ```
 
