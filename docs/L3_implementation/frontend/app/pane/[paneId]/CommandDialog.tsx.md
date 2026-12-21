@@ -17,4 +17,5 @@
 
 ## 変更履歴（git log より自動生成）
 
-- 61c5ca1 feat(#73): allow editing tabs and commands in quick command popup
+- d7f0756 feat(#81): insert selected popup command into input field
+- 2ba4c8a feat(#73): allow editing tabs and commands in quick command popup (#74)
