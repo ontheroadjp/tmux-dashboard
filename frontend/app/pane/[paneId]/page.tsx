@@ -301,7 +301,7 @@ export default function PanePage() {
     }
   }
 
-  function showSentInput(input: PendingInput) {
+  function showSentInput(input: PendingInput | null) {
     keyboardButtonRef.current?.focus();
     setIsKeysFocused(false);
     setInputExpanded(false);
@@ -312,11 +312,18 @@ export default function PanePage() {
     e.preventDefault();
     if (!actionPaneId) return;
 
-    const payloadKeys = keys.trim() === "" ? [CLEAR_TERMINAL_LINE] : ["-l", keys];
+    const isEmptyInput = keys.trim() === "";
+    const payloadKeys = isEmptyInput ? [CLEAR_TERMINAL_LINE] : ["-l", keys];
     const draftRevision = draftRevisionRef.current;
     const selection = selectedPaneRef.current;
     const sent = await runAction("send_keys", { target_pane: actionPaneId, keys: payloadKeys }, true);
     if (sent === null || selectedPaneRef.current !== selection) return;
+
+    if (isEmptyInput) {
+      showSentInput(null);
+      scrollToLatest();
+      return;
+    }
 
     showSentInput({ kind: "send", paneId: actionPaneId, afterLoad: sent, draftRevision });
   }
