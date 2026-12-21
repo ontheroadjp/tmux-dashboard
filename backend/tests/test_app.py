@@ -194,6 +194,7 @@ def test_pane_detail_returns_404_when_not_found(monkeypatch):
 
 
 def test_pane_detail_returns_detail(monkeypatch):
+    monkeypatch.setenv("DASHBOARD_ALLOWED_ACTIONS", "send_keys,select_pane")
     monkeypatch.setattr(
         "tmux_dashboard.app.collect_pane_detail",
         lambda pane_id: {
@@ -222,6 +223,68 @@ def test_pane_detail_returns_detail(monkeypatch):
     assert payload["ok"] is True
     assert payload["pane"]["id"] == "%1"
     assert "line1" in payload["output"]
+    assert payload["allowed_actions"] == ["select_pane", "send_keys"]
+
+
+def test_session_windows_requires_auth():
+    app = create_app()
+    client = app.test_client()
+
+    resp = client.get("/api/sessions/dev/windows")
+    assert resp.status_code == 401
+    assert resp.get_json()["ok"] is False
+
+
+def test_session_windows_returns_404_when_not_found(monkeypatch):
+    monkeypatch.setattr("tmux_dashboard.app.collect_session_windows", lambda _session_name: None)
+    app = create_app()
+    client = app.test_client()
+    token = _login_and_get_token(client)
+
+    resp = client.get("/api/sessions/missing/windows", headers={"Authorization": f"Bearer {token}"})
+    assert resp.status_code == 404
+    assert resp.get_json()["ok"] is False
+
+
+def test_session_windows_returns_windows(monkeypatch):
+    monkeypatch.setattr(
+        "tmux_dashboard.app.collect_session_windows",
+        lambda session_name: {
+            "session": session_name,
+            "windows": [
+                {
+                    "id": "@1",
+                    "index": 0,
+                    "name": "editor",
+                    "active": True,
+                    "pane_count": 1,
+                    "panes": [
+                        {
+                            "id": "%1",
+                            "index": 0,
+                            "active": True,
+                            "pid": "123",
+                            "current_command": "vim",
+                            "current_path": "/tmp",
+                            "title": "app.py",
+                            "process": {},
+                        }
+                    ],
+                }
+            ],
+        },
+    )
+    app = create_app()
+    client = app.test_client()
+    token = _login_and_get_token(client)
+
+    resp = client.get("/api/sessions/dev/windows", headers={"Authorization": f"Bearer {token}"})
+    assert resp.status_code == 200
+    payload = resp.get_json()
+    assert payload["ok"] is True
+    assert payload["session"] == "dev"
+    assert len(payload["windows"]) == 1
+    assert payload["windows"][0]["panes"][0]["id"] == "%1"
 
 
 def test_auth_secret_is_auto_generated_when_missing(monkeypatch):

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   fetchPaneDetail,
   fetchSession,
+  fetchSessionWindows,
   fetchSnapshot,
   login,
   logout,
@@ -113,6 +114,7 @@ describe("fetchPaneDetail", () => {
         },
         output: "hello",
         output_ansi: "\u001b[32mhello\u001b[0m",
+        allowed_actions: ["send_keys", 42],
       })
     );
     vi.stubGlobal("fetch", fetchMock);
@@ -122,6 +124,7 @@ describe("fetchPaneDetail", () => {
     expect(fetchMock).toHaveBeenCalledWith("/api/panes/%2512", { cache: "no-store" });
     expect(detail.output).toBe("hello");
     expect(detail.output_ansi).toBe("\u001b[32mhello\u001b[0m");
+    expect(detail.allowed_actions).toEqual(["send_keys"]);
   });
 
   it("drops non-string output_ansi", async () => {
@@ -150,6 +153,7 @@ describe("fetchPaneDetail", () => {
 
     const detail = await fetchPaneDetail("%1");
     expect(detail.output_ansi).toBeUndefined();
+    expect(detail.allowed_actions).toEqual([]);
   });
 
   it("throws unauthorized on 401 and formatted error on other failures", async () => {
@@ -164,6 +168,63 @@ describe("fetchPaneDetail", () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue("offline"));
     await expect(fetchPaneDetail("%1")).rejects.toThrow(
       "pane detail request failed: network error (/api/panes/%251)"
+    );
+  });
+});
+
+describe("fetchSessionWindows", () => {
+  it("encodes sessionName and returns session windows with cache: no-store", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      jsonResponse({
+        ok: true,
+        session: "my session",
+        windows: [
+          {
+            id: "@1",
+            index: 0,
+            name: "editor",
+            active: true,
+            pane_count: 1,
+            panes: [
+              {
+                id: "%1",
+                index: 0,
+                active: true,
+                pid: "42",
+                current_command: "vim",
+                current_path: "/workspace",
+                title: "page.tsx",
+                process: {},
+              },
+            ],
+          },
+        ],
+      })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await fetchSessionWindows("my session");
+
+    expect(fetchMock).toHaveBeenCalledWith("/api/sessions/my%20session/windows", {
+      cache: "no-store",
+    });
+    expect(result.session).toBe("my session");
+    expect(result.windows).toHaveLength(1);
+    expect(result.windows[0]?.panes[0]?.id).toBe("%1");
+  });
+
+  it("throws unauthorized on 401 and formatted error on other failures", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({}, 401)));
+    await expect(fetchSessionWindows("dev")).rejects.toThrow("unauthorized");
+
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({}, 404)));
+    await expect(fetchSessionWindows("dev")).rejects.toThrow(
+      "session windows request failed: 404 (/api/sessions/dev/windows)"
+    );
+
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("ECONNREFUSED")));
+    await expect(fetchSessionWindows("dev")).rejects.toThrow(
+      "session windows request failed: ECONNREFUSED (/api/sessions/dev/windows)"
     );
   });
 });

@@ -39,6 +39,20 @@ export type PaneInfo = {
   process: ProcessInfo;
 };
 
+export type SessionWindow = {
+  id: string;
+  index: number;
+  name: string;
+  active: boolean;
+  pane_count: number;
+  panes: PaneInfo[];
+};
+
+export type SessionWindows = {
+  session: string;
+  windows: SessionWindow[];
+};
+
 export type Snapshot = {
   allowed_actions: string[];
   tmux: {
@@ -49,14 +63,7 @@ export type Snapshot = {
       name: string;
       window_count: number;
       attached: boolean;
-      windows: Array<{
-        id: string;
-        index: number;
-        name: string;
-        active: boolean;
-        pane_count: number;
-        panes: PaneInfo[];
-      }>;
+      windows: SessionWindow[];
     }>;
   };
   network: {
@@ -86,6 +93,7 @@ export type PaneDetail = {
   output: string;
   output_ansi?: string;
   output_palette?: TerminalPalette;
+  allowed_actions?: string[];
 };
 
 async function requestApi(
@@ -144,6 +152,24 @@ export async function fetchPaneDetail(paneId: string): Promise<PaneDetail> {
     output: json.output,
     output_ansi: typeof json.output_ansi === "string" ? json.output_ansi : undefined,
     output_palette: json.output_palette,
+    allowed_actions: Array.isArray(json.allowed_actions)
+      ? json.allowed_actions.filter((item): item is string => typeof item === "string")
+      : [],
+  };
+}
+
+export async function fetchSessionWindows(sessionName: string): Promise<SessionWindows> {
+  const encodedSessionName = encodeURIComponent(sessionName);
+  const { url, resp } = await requestApi(
+    `/sessions/${encodedSessionName}/windows`,
+    { cache: "no-store" },
+    "session windows"
+  );
+  assertAuthorizedAndOk(resp, url, "session windows request failed");
+  const json = (await resp.json()) as { ok?: boolean; session?: unknown; windows?: unknown };
+  return {
+    session: typeof json.session === "string" ? json.session : sessionName,
+    windows: Array.isArray(json.windows) ? (json.windows as SessionWindow[]) : [],
   };
 }
 

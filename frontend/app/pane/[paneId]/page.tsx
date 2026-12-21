@@ -89,6 +89,7 @@ export default function PanePage() {
     paneIdParam,
     isAuthenticated,
     pollingPaused: isKeysFocused,
+    drawerOpen: sidebarOpen,
     onUnauthorized: markUnauthorized,
     onSelectionChange: clearPendingInput,
   });

@@ -1,0 +1,25 @@
+# HTTP ルーティング (`backend/tmux_dashboard/routes.py`)
+
+## 目的・役割
+Flask アプリケーション上の全 `/api/*` エンドポイント、CORS ヘッダ付与、Bearer トークン認証、ログインレート制限用クライアント IP 解決を提供する。
+
+## 動作の概要と主要な判定ロジック・フロー
+- 認証: `Authorization: Bearer <token>` を `AuthService.authenticate_bearer_token` で検証し、未認証時は `401` を返す。
+- `GET /api/health`: 認証不要のヘルスチェック。
+- `POST /api/auth/login` / `GET /api/auth/session` / `POST /api/auth/logout`: 認証セッション管理。ループバックプロキシ経由時は `X-Real-IP` を優先し、`X-Forwarded-For` をフォールバックとしてレート制限キーに用いる。
+- `GET /api/snapshot`: tmux 状態・ネットワーク状態・`allowed_actions` を一括返却（トップページ用）。
+- `GET /api/panes/<pane_id>`: 指定ペインの詳細・出力に加え、インメモリの `allowed_actions`（ソート済みリスト）を同梱して返却する。未存在時は `404`。
+- `GET /api/sessions/<session_name>/windows`: 指定セッションのウィンドウ・ペイン一覧のみを軽量に返却する（ネットワーク収集や他セッション収集なし）。未存在時は `404`。
+- `POST /api/actions/<action>`: `cfg.allowed_actions` に含まれるアクションのみ実行し、失敗時は内部出力を伏せたサニタイズ済み `400` レスポンスを返す。
+
+## 重要な設計判断とその理由
+- `GET /api/panes/<pane_id>` に `allowed_actions` を同梱することで、ペイン詳細画面の 3 秒ポーリングから `/api/snapshot` への依存を除去し、追加 HTTP リクエストなしでアクション権限ゲートを維持している。
+- `GET /api/sessions/<session_name>/windows` を独立エンドポイントとすることで、`PaneSwitcherDrawer` 開放時のみ対象セッションの tmux 一覧をオンデマンド取得できる。
+
+## 統合ポイント
+- 呼び出し元: `backend/tmux_dashboard/app.py`
+- 呼び出し先: `backend/tmux_dashboard/auth.py`, `backend/tmux_dashboard/config.py`, 注入された collector / action 関数
+- テスト: `backend/tests/test_app.py`
+
+## 根拠コード
+- `backend/tmux_dashboard/routes.py:58-195`

@@ -68,6 +68,7 @@ def register_routes(
     collect_tmux_state_fn: Callable[[], dict[str, object]],
     collect_network_state_fn: Callable[[], dict[str, object]],
     collect_pane_detail_fn: Callable[[str], dict[str, object] | None],
+    collect_session_windows_fn: Callable[[str], dict[str, object] | None],
 ) -> None:
     def client_ip() -> str:
         return _resolve_client_ip(request)
@@ -149,7 +150,19 @@ def register_routes(
         if detail is None:
             return jsonify({"ok": False, "error": f"pane '{pane_id}' not found"}), 404
 
-        return jsonify({"ok": True, **detail})
+        return jsonify({"ok": True, **detail, "allowed_actions": sorted(cfg.allowed_actions)})
+
+    @app.route("/api/sessions/<session_name>/windows", methods=["GET"])
+    def session_windows(session_name: str):
+        user = authenticate_request()
+        if not user:
+            return jsonify({"ok": False, "error": "unauthorized"}), 401
+
+        data = collect_session_windows_fn(session_name)
+        if data is None:
+            return jsonify({"ok": False, "error": f"session '{session_name}' not found"}), 404
+
+        return jsonify({"ok": True, **data})
 
     @app.route("/api/actions/<action>", methods=["POST", "OPTIONS"])
     def actions(action: str):
