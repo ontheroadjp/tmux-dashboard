@@ -19,7 +19,8 @@
 
 ## 変更履歴（git log より自動生成）
 
-- 6b9b5c1 feat(#69): add pane sidebar switcher and quick command popup
+- f90819f fix(#71): hide Send Enter and Cancel buttons on empty Send Key
+- fcc4a15 feat(#69): add pane sidebar switcher and quick command popup (#70)
 - a1eb5d3 fix: allow text selection in pane output on iOS
 - 08f1ef5 feat(#67): add an opt-in Alacritty pane palette (#68)
 - c1cfb70 feat(#65): preserve terminal colors in pane output (#66)
@@ -28,4 +29,3 @@
 - 3a5ac2d feat(#59): float pane controls over terminal output (#60)
 - ea7e00c feat(#57): expand pane output and collapse input (#58)
 - 3106998 fix: clear keys textbox after send enter
-- 98e718d fix: remove duplicate red circle emoji in window label
