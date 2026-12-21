@@ -1,5 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
-import { AUTH_COOKIE_NAME, backendUrl, getAuthToken, withAuthHeader } from "../../_shared";
+import {
+  backendErrorResponse,
+  backendUrl,
+  clearAuthCookie,
+  getAuthToken,
+  withAuthHeader,
+} from "../../_shared";
 
 export async function GET(req: NextRequest) {
   const token = getAuthToken(req);
@@ -25,13 +31,7 @@ export async function GET(req: NextRequest) {
         { ok: false, authenticated: false, error: json.error ?? "unauthorized" },
         { status: resp.status || 401 }
       );
-      response.cookies.set(AUTH_COOKIE_NAME, "", {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === "production",
-        sameSite: "lax",
-        path: "/",
-        maxAge: 0,
-      });
+      clearAuthCookie(response);
       return response;
     }
 
@@ -41,10 +41,6 @@ export async function GET(req: NextRequest) {
       user: json.user ?? "",
     });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "network error";
-    return NextResponse.json(
-      { ok: false, authenticated: false, error: `backend request failed: ${message}` },
-      { status: 502 }
-    );
+    return backendErrorResponse(error, { authenticated: false });
   }
 }

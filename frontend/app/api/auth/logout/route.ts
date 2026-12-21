@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { AUTH_COOKIE_NAME, backendUrl, getAuthToken, withAuthHeader } from "../../_shared";
+import { backendUrl, clearAuthCookie, getAuthToken, withAuthHeader } from "../../_shared";
 
 export async function POST(req: NextRequest) {
   const token = getAuthToken(req);
@@ -18,12 +18,6 @@ export async function POST(req: NextRequest) {
   }
 
   const response = NextResponse.json({ ok: true });
-  response.cookies.set(AUTH_COOKIE_NAME, "", {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-    path: "/",
-    maxAge: 0,
-  });
+  clearAuthCookie(response);
   return response;
 }

@@ -1,17 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
-import { AUTH_COOKIE_NAME, backendUrl } from "../../_shared";
+import {
+  backendErrorResponse,
+  backendUrl,
+  DEFAULT_AUTH_MAX_AGE_SECONDS,
+  readJsonBody,
+  setAuthCookie,
+} from "../../_shared";
 
 export async function POST(req: NextRequest) {
   const url = backendUrl("/api/auth/login");
   const forwardedFor = req.headers.get("x-forwarded-for");
   const realIp = req.headers.get("x-real-ip");
-
-  let payload: unknown = {};
-  try {
-    payload = await req.json();
-  } catch {
-    payload = {};
-  }
+  const payload = await readJsonBody(req);
 
   try {
     const resp = await fetch(url, {
@@ -40,26 +40,17 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const expiresIn = json.expires_in ?? DEFAULT_AUTH_MAX_AGE_SECONDS;
     const response = NextResponse.json({
       ok: true,
       user: json.user ?? "",
-      expires_in: json.expires_in ?? 86400,
+      expires_in: expiresIn,
     });
 
-    response.cookies.set(AUTH_COOKIE_NAME, json.token, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-      path: "/",
-      maxAge: Math.max(json.expires_in ?? 86400, 60),
-    });
+    setAuthCookie(response, json.token, expiresIn);
 
     return response;
   } catch (error) {
-    const message = error instanceof Error ? error.message : "network error";
-    return NextResponse.json(
-      { ok: false, error: `backend request failed: ${message}` },
-      { status: 502 }
-    );
+    return backendErrorResponse(error);
   }
 }
