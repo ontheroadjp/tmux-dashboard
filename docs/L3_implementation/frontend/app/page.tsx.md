@@ -1,0 +1,25 @@
+# トップページ（`frontend/app/page.tsx`）
+
+認証状態に応じて読み込み表示・ログイン画面・ダッシュボード本体を切り替えるトップ画面のオーケストレーター。
+
+- `useAuthSession` で初期セッション確認・ログイン・ログアウト・未認証化（`markUnauthorized`）を行う。
+- 認証済み時は 3 秒間隔（`POLL_MS`）で `fetchSnapshot` をポーリングし、`"unauthorized"` エラー受信時は `markUnauthorized()` とスナップショット破棄によりログイン画面へ戻す。
+- UI セクションは `LoginCard`、`TmuxPanel`、`NetworkPanel` に委譲し、`AppBar` と `Allowed Actions` カード・全体グリッドレイアウトを構成する。
+- テーマ適用はルートレイアウト（`DashboardThemeProvider`）に委譲し、ページ個別の `ThemeProvider` / `CssBaseline` は持たない。
+
+根拠コード
+
+- `frontend/app/page.tsx:1-147`
+
+## 変更履歴（git log より自動生成）
+
+- c6eb235 refactor(#78): centralize theme provider, auth session hook, and split top page
+- 2bb406d Revert "Merge pull request #32 from ontheroadjp/feat/cert-dashboard-phase1"
+- e552836 [/task:wip] Phase 1 complete
+- c2dea3d [/task:wip] Phase 1 complete
+- a41cc7a [/task:wip] Phase 1 complete
+- bff9e18 [/task:wip] Phase 1 complete
+- de83a1b [/task:wip] Phase 1 complete
+- 54b867a [/task:wip] Phase 1 complete
+- e502911 feat(auth): switch dashboard to backend token authentication
+- 437c98f [/task:wip] Phase 1 complete

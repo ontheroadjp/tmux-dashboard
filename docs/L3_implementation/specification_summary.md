@@ -66,9 +66,9 @@ backend base URL は `BACKEND_API_BASE` を優先し、未設定時は developme
 
 ### Dashboard
 
-初回に session を確認し、未認証時は login form を表示する。認証後は 3 秒ごとに snapshot を更新し、session/window/pane と network state を表示する。
+root layout（`frontend/app/layout.tsx`）で `DashboardThemeProvider`（`ThemeProvider` + `CssBaseline`）を 1 箇所のみマウントする。トップページとペイン詳細ページは共通フック `useAuthSession` で初期 session 確認・認証状態管理を行う。トップページは未認証時に `LoginCard` を表示し、認証後は 3 秒ごとに snapshot を更新して `TmuxPanel`（session/window/pane）と `NetworkPanel`（network state）を表示する。
 
-根拠: `frontend/app/page.tsx:35-86`, `frontend/app/page.tsx:174-220`
+根拠: `frontend/app/layout.tsx:1-30`, `frontend/app/_components/DashboardThemeProvider.tsx:1-18`, `frontend/lib/useAuthSession.ts:1-96`, `frontend/app/page.tsx:1-147`, `frontend/app/_components/LoginCard.tsx:1-66`, `frontend/app/_components/TmuxPanel.tsx:1-193`, `frontend/app/_components/NetworkPanel.tsx:1-49`
 
 ### Pane Detail
 
