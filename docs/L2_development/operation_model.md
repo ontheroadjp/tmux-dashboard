@@ -72,19 +72,20 @@ Flask は既定で `127.0.0.1:5001` に bind する。
 ./scripts/test.sh frontend
 ```
 
-全体 test は backend pytest、frontend typecheck、frontend build の順で実行する。
+全体 test は backend pytest、frontend typecheck、frontend test、frontend build の順で実行する。
 
-根拠: `scripts/test.sh:17-55`
+根拠: `scripts/test.sh:17-57`
 
 個別 command:
 
 ```bash
 cd backend && ./venv/bin/pytest -q
 cd frontend && npm run typecheck
+cd frontend && npm test
 cd frontend && npm run build
 ```
 
-根拠: `.github/workflows/ci.yml:24-25`, `.github/workflows/ci.yml:41-44`
+根拠: `.github/workflows/ci.yml:24-25`, `.github/workflows/ci.yml:41-46`
 
 ## Command Inventory
 
@@ -102,6 +103,7 @@ cd frontend && npm run build
 | `frontend:start` | `cd frontend && npm run start` | `frontend/package.json:scripts.start` |
 | `frontend:restart` | `cd frontend && npm run restart` | `frontend/package.json:scripts.restart` |
 | `frontend:typecheck` | `cd frontend && npm run typecheck` | `frontend/package.json:scripts.typecheck` |
+| `frontend:test` | `cd frontend && npm test` | `frontend/package.json:scripts.test` |
 | `test` | `./scripts/test.sh` | `scripts/test.sh:46-50` |
 | `test:backend` | `./scripts/test.sh backend` | `scripts/test.sh:51-53` |
 | `test:frontend` | `./scripts/test.sh frontend` | `scripts/test.sh:54-56` |

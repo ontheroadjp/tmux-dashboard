@@ -24,12 +24,13 @@ route、認証、action、collector の変更では対応する `backend/tests/`
 ```bash
 cd frontend
 npm run typecheck
+npm test
 npm run build
 ```
 
-CI と同じ command を実行する。frontend unit/E2E test command は現在存在しない。
+CI と同じ command を実行する。
 
-根拠: `.github/workflows/ci.yml:39-44`, `frontend/package.json:scripts`
+根拠: `.github/workflows/ci.yml:39-46`, `frontend/package.json:scripts`
 
 ### Shell
 

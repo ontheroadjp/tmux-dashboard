@@ -25,3 +25,8 @@ Defines GitHub Actions CI checks for pushes to `main` and all pull requests.
 ## Code References
 
 - `.github/workflows/ci.yml:1-46`
+
+## 変更履歴（git log より自動生成）
+
+- 293990c feat(#76): add frontend Vitest and React Testing Library test suite
+- 902afe7 feat(test): add local test runner and CI workflow

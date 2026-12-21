@@ -17,7 +17,8 @@ tmux-dashboard は、macOS 上の tmux と関連するネットワーク状態�
 | Frontend runtime | Node.js 20（CI） | `.github/workflows/ci.yml:34-44` |
 | Frontend framework | Next.js 15.5.18 / React 19.0.0 | `frontend/package-lock.json:packages["node_modules/next"].version`, `frontend/package-lock.json:packages["node_modules/react"].version` |
 | UI | MUI 7.0.2 / Emotion | `frontend/package.json:11-16` |
-| Language/checker | TypeScript 5.8.2 strict mode | `frontend/package.json:21-25`, `frontend/tsconfig.json:2-16` |
+| Language/checker | TypeScript 5.8.2 strict mode | `frontend/package.json:22-33`, `frontend/tsconfig.json:2-16` |
+| Frontend testing | Vitest 3.2 / jsdom 26 / React Testing Library 16 | `frontend/package.json:22-33`, `frontend/vitest.config.ts:1-12` |
 | Package managers | npm / pip | `frontend/package-lock.json:1-6`, `backend/requirements.txt:1-4` |
 | Process management | macOS launchd | `launchd/templates/*.plist.tmpl` |
 | External ingress | autossh reverse tunnel + Nginx mTLS | `launchd/templates/start-tunnel-prod.sh.tmpl:21-34`, `server/nginx/tunnel.starton.jp.conf.example:31-114` |

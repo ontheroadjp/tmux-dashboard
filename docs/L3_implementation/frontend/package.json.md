@@ -44,4 +44,7 @@ No additional package dependency is used for restart behavior. The command relie
 
 ## 変更履歴（git log より自動生成）
 
+- 293990c feat(#76): add frontend Vitest and React Testing Library test suite
 - eefacc8 chore(#51): add frontend restart script
+- 902afe7 feat(test): add local test runner and CI workflow
+- 6b9314f fix(security): require explicit auth credentials and patch next

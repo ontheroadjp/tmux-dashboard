@@ -23,17 +23,18 @@ python -m venv venv
 
 ### Frontend Checks
 
-Ubuntu 上で Node.js 20 と npm cache を使い、`npm ci`、typecheck、build を実行する。
+Ubuntu 上で Node.js 20 と npm cache を使い、`npm ci`、typecheck、test、build を実行する。
 
 ```text
 npm ci
 npm run typecheck
+npm test
 npm run build
 ```
 
-なぜ: lock file に従う再現可能な install と、TypeScript/Next.js の production build 成立を保証するため。
+なぜ: lock file に従う再現可能な install と、TypeScript 型検査・Vitest テスト・Next.js production build の成立を保証するため。
 
-根拠: `.github/workflows/ci.yml:27-44`
+根拠: `.github/workflows/ci.yml:27-46`
 
 ## Server Config Deploy
 

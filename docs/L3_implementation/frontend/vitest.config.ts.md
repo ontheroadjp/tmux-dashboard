@@ -29,3 +29,7 @@ Configures Vitest for unit and React component testing in the `frontend/` worksp
 
 - `frontend/vitest.config.ts:1-12`
 - `frontend/vitest.setup.ts:1-7`
+
+## 変更履歴（git log より自動生成）
+
+- 293990c feat(#76): add frontend Vitest and React Testing Library test suite

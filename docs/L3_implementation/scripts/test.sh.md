@@ -27,3 +27,8 @@ Provides the unified local test entry point for backend pytest and frontend chec
 ## Code References
 
 - `scripts/test.sh:1-66`
+
+## 変更履歴（git log より自動生成）
+
+- 293990c feat(#76): add frontend Vitest and React Testing Library test suite
+- 902afe7 feat(test): add local test runner and CI workflow
