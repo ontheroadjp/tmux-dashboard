@@ -19,13 +19,13 @@
 
 ## 変更履歴（git log より自動生成）
 
-- c12f3af feat(#63): refine pane controls and start at the latest output
+- 6b9b5c1 feat(#69): add pane sidebar switcher and quick command popup
+- a1eb5d3 fix: allow text selection in pane output on iOS
+- 08f1ef5 feat(#67): add an opt-in Alacritty pane palette (#68)
+- c1cfb70 feat(#65): preserve terminal colors in pane output (#66)
+- 81d3527 feat(#63): refine pane controls and start at the latest output (#64)
 - 89a772f feat(#61): separate sending pane input from confirmation (#62)
 - 3a5ac2d feat(#59): float pane controls over terminal output (#60)
 - ea7e00c feat(#57): expand pane output and collapse input (#58)
 - 3106998 fix: clear keys textbox after send enter
 - 98e718d fix: remove duplicate red circle emoji in window label
-- f198236 fix: show pane window label
-- b4f2b84 feat: add OK quick-send button to pane detail page
-- 533b8b6 style: make quick-send buttons full-width 4-column grid
-- 84b5c07 feat: add quick-send buttons (1, 2, 3, Yes) above send key input
