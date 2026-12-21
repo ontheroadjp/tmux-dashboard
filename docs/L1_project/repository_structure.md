@@ -42,7 +42,7 @@
 |---|---|---|
 | `frontend/app/page.tsx` | login と dashboard top page | `frontend/app/page.tsx:37-220` |
 | `frontend/app/pane/[paneId]/page.tsx` | pane detail と action UI | `frontend/app/pane/[paneId]/page.tsx` |
-| `frontend/app/pane/[paneId]/CommandDialog.tsx` | コマンドポップアップ（クイック送信・タブ/コマンド編集 UI） | `frontend/app/pane/[paneId]/CommandDialog.tsx` |
+| `frontend/app/pane/[paneId]/CommandDialog.tsx` | コマンドポップアップ（コマンド選択・タブ/コマンド編集 UI） | `frontend/app/pane/[paneId]/CommandDialog.tsx` |
 | `frontend/app/api/` | backend proxy と cookie session | `frontend/app/api/_shared.ts`, `frontend/app/api/auth/login/route.ts` |
 | `frontend/lib/api.ts` | browser-side API client と型定義 | `frontend/lib/api.ts:1-190` |
 | `frontend/lib/command-presets.ts` | コマンドプリセットの状態更新と `localStorage` 永続化 | `frontend/lib/command-presets.ts` |

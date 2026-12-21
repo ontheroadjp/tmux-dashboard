@@ -393,8 +393,9 @@ export default function PanePage() {
     setCommandDialogOpen(false);
   }
 
-  function handleCommandQuickSend(command: string) {
-    void onQuickSend(command);
+  function handleCommandSelect(command: string) {
+    updateDraft(command);
+    setInputExpanded(true);
   }
 
   if (!authReady) {
@@ -764,8 +765,7 @@ export default function PanePage() {
         <CommandDialog
           open={commandDialogOpen}
           onClose={closeCommandDialog}
-          onQuickSend={handleCommandQuickSend}
-          sendDisabled={!allowed.has("send_keys") || busy}
+          onSelectCommand={handleCommandSelect}
         />
       </Box>
     </ThemeProvider>

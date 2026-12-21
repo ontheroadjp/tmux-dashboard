@@ -40,15 +40,13 @@ import {
 type CommandDialogProps = {
   open: boolean;
   onClose: () => void;
-  onQuickSend: (command: string) => void;
-  sendDisabled: boolean;
+  onSelectCommand: (command: string) => void;
 };
 
 export function CommandDialog({
   open,
   onClose,
-  onQuickSend,
-  sendDisabled,
+  onSelectCommand,
 }: CommandDialogProps) {
   const [tabs, setTabs] = useState<CommandTab[]>(() => createDefaultCommandTabs());
   const [activeTabId, setActiveTabId] = useState<string>(() => createDefaultCommandTabs()[0]?.id ?? "");
@@ -142,7 +140,7 @@ export function CommandDialog({
 
   function handleCommandPress(command: string) {
     handleClose();
-    onQuickSend(command);
+    onSelectCommand(command);
   }
 
   return (
@@ -403,7 +401,6 @@ export function CommandDialog({
                 key={item.id}
                 variant="outlined"
                 size="medium"
-                disabled={sendDisabled}
                 onClick={() => handleCommandPress(item.text)}
                 sx={{ minWidth: 0, px: 1, fontFamily: "monospace", overflowWrap: "anywhere" }}
                 fullWidth
