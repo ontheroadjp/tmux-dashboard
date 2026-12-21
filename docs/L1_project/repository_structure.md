@@ -44,7 +44,7 @@
 | `frontend/app/_components/` | 共通テーマプロバイダーとトップページ分割コンポーネント（`DashboardThemeProvider`, `LoginCard`, `TmuxPanel`, `NetworkPanel`） | `frontend/app/_components/` |
 | `frontend/app/page.tsx` | 認証状態・snapshot ポーリング・トップ画面オーケストレーション | `frontend/app/page.tsx:1-147` |
 | `frontend/app/pane/[paneId]/page.tsx` | ペイン詳細画面（出力描画・フローティング操作・フォローアップ制御のオーケストレーション） | `frontend/app/pane/[paneId]/page.tsx` |
-| `frontend/app/pane/[paneId]/usePanePolling.ts` | ペイン詳細・スナップショットの3秒ポーリング、選択・レース制御フック | `frontend/app/pane/[paneId]/usePanePolling.ts` |
+| `frontend/app/pane/[paneId]/usePanePolling.ts` | ペイン詳細の3秒ポーリング、ドロワー開放時のセッション内ウィンドウ一覧オンデマンド取得、選択・レース制御フック | `frontend/app/pane/[paneId]/usePanePolling.ts` |
 | `frontend/app/pane/[paneId]/PaneSwitcherDrawer.tsx` | ウィンドウ・ペイン切り替え用左サイドバー `Drawer` | `frontend/app/pane/[paneId]/PaneSwitcherDrawer.tsx` |
 | `frontend/app/pane/[paneId]/PaneInputPanel.tsx` | 折りたたみ式入力フッター（コマンドボタン・クイック送信・キー入力フォーム） | `frontend/app/pane/[paneId]/PaneInputPanel.tsx` |
 | `frontend/app/pane/[paneId]/CommandDialog.tsx` | コマンドポップアップ（コマンド選択・タブ/コマンド編集 UI） | `frontend/app/pane/[paneId]/CommandDialog.tsx` |

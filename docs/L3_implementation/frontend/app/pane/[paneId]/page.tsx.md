@@ -3,7 +3,7 @@
 認証済みのユーザーが tmux ペインの直近出力を確認し、選択中のペインにキーを送信する画面。
 
 ## 目的・役割
-- 認証状態の初期化および未認証化は `useAuthSession` に、ペイン詳細・スナップショットの定期取得および選択・レース制御は `usePanePolling` に委譲する。
+- 認証状態の初期化および未認証化は `useAuthSession` に、ペイン詳細の定期取得・ドロワー開放時のセッション内ウィンドウ一覧オンデマンド取得および選択・レース制御は `usePanePolling` に委譲する（`drawerOpen: sidebarOpen` を渡す）。
 - 端末出力の描画（ANSI カラー・パレット既定色・プレーンテキスト・空出力）、フローティング操作ボタン、送信後フォローアップ操作（`Send Enter` / `Cancel` / `Close`）を統合し、入力フッターは `PaneInputPanel`、ウィンドウ・ペイン切り替えサイドバーは `PaneSwitcherDrawer`、コマンドプリセット編集・挿入は `CommandDialog` へ委譲する。
 
 ## 動作の概要と主要な判定ロジック・フロー
@@ -26,7 +26,8 @@
 
 ## 変更履歴（git log より自動生成）
 
-- 246ad7b refactor(#79): split PanePage into dedicated components and hooks
+- 5a894ea feat(#89): stop polling /api/snapshot on pane detail page
+- f575c27 refactor(#79): split PanePage into dedicated components and hooks (#86)
 - 196c4cd refactor(#78): centralize theme provider, auth session hook, and split top page (#85)
 - 1e06a90 feat(#81): insert selected popup command into input field (#82)
 - 2ba4c8a feat(#73): allow editing tabs and commands in quick command popup (#74)
@@ -35,4 +36,3 @@
 - a1eb5d3 fix: allow text selection in pane output on iOS
 - 08f1ef5 feat(#67): add an opt-in Alacritty pane palette (#68)
 - c1cfb70 feat(#65): preserve terminal colors in pane output (#66)
-- 81d3527 feat(#63): refine pane controls and start at the latest output (#64)

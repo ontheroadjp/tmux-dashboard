@@ -157,6 +157,87 @@ def collect_tmux_state() -> Dict[str, object]:
     }
 
 
+def collect_session_windows(session_name: str) -> Dict[str, object] | None:
+    session_name = session_name.strip()
+    if not session_name or shutil.which("tmux") is None:
+        return None
+
+    target = f"={session_name}"
+    windows_raw = _run_command(
+        [
+            "tmux",
+            "list-windows",
+            "-t",
+            target,
+            "-F",
+            "#{window_id}\t#{window_index}\t#{window_name}\t#{window_active}\t#{window_panes}",
+        ]
+    )
+    if not windows_raw:
+        return None
+
+    panes_raw = _run_command(
+        [
+            "tmux",
+            "list-panes",
+            "-s",
+            "-t",
+            target,
+            "-F",
+            "#{window_id}\t#{pane_id}\t#{pane_index}\t#{pane_active}\t#{pane_pid}\t#{pane_current_command}\t#{pane_current_path}\t#{pane_title}",
+        ]
+    )
+
+    windows_list: List[Dict[str, object]] = []
+    windows_by_id: Dict[str, Dict[str, object]] = {}
+    for line in windows_raw.splitlines():
+        parts = line.split("\t")
+        if len(parts) != 5:
+            continue
+        window_id, window_index, window_name, window_active, pane_count = parts
+        window: Dict[str, object] = {
+            "id": window_id,
+            "index": int(window_index),
+            "name": window_name,
+            "active": window_active == "1",
+            "pane_count": int(pane_count),
+            "panes": [],
+        }
+        windows_by_id[window_id] = window
+        windows_list.append(window)
+
+    if not windows_list:
+        return None
+
+    for line in panes_raw.splitlines():
+        parts = line.split("\t")
+        if len(parts) != 8:
+            continue
+        window_id, pane_id, pane_index, pane_active, pane_pid, current_cmd, current_path, pane_title = parts
+        window = windows_by_id.get(window_id)
+        if window is None:
+            continue
+        panes = window["panes"]
+        if isinstance(panes, list):
+            panes.append(
+                {
+                    "id": pane_id,
+                    "index": int(pane_index),
+                    "active": pane_active == "1",
+                    "pid": pane_pid,
+                    "current_command": current_cmd,
+                    "current_path": current_path,
+                    "title": pane_title,
+                    "process": {},
+                }
+            )
+
+    return {
+        "session": session_name,
+        "windows": windows_list,
+    }
+
+
 def collect_network_state() -> Dict[str, object]:
     listening: List[Dict[str, str]] = []
     ssh_connections: List[Dict[str, str]] = []

@@ -1,4 +1,4 @@
-from tmux_dashboard.collectors import _mask_sensitive_text, collect_pane_detail
+from tmux_dashboard.collectors import _mask_sensitive_text, collect_pane_detail, collect_session_windows
 
 
 def test_mask_sensitive_text_redacts_secret_like_values():
@@ -149,3 +149,50 @@ def test_pane_detail_applies_alacritty_palette_to_unstyled_output(tmp_path, monk
 
     monkeypatch.setenv("DASHBOARD_ALACRITTY_CONFIG", "~tmux-dashboard-test-no-user/alacritty.toml")
     assert "output_palette" not in collect_pane_detail("%42")
+
+
+def test_collect_session_windows_returns_windows_and_panes_without_ps(monkeypatch):
+    commands = []
+
+    monkeypatch.setattr("tmux_dashboard.collectors.shutil.which", lambda _name: "/usr/bin/tmux")
+
+    def fake_run(args):
+        commands.append(args)
+        if args[1] == "list-windows":
+            return "@1\t0\teditor\t1\t2\n@2\t1\tlogs\t0\t1"
+        if args[1] == "list-panes":
+            return (
+                "@1\t%1\t0\t1\t100\tvim\t/workspace\tpage.tsx\n"
+                "@1\t%2\t1\t0\t101\tzsh\t/workspace\tshell\n"
+                "@2\t%3\t0\t1\t200\ttail\t/var/log\tserver.log"
+            )
+        return ""
+
+    monkeypatch.setattr("tmux_dashboard.collectors._run_command", fake_run)
+    monkeypatch.setattr(
+        "tmux_dashboard.collectors._ps_details",
+        lambda _pid: (_ for _ in ()).throw(AssertionError("_ps_details should not be called")),
+    )
+
+    result = collect_session_windows("dev")
+    assert result is not None
+    assert result["session"] == "dev"
+    assert len(result["windows"]) == 2
+    assert result["windows"][0]["id"] == "@1"
+    assert result["windows"][0]["active"] is True
+    assert len(result["windows"][0]["panes"]) == 2
+    assert result["windows"][0]["panes"][0]["id"] == "%1"
+    assert result["windows"][0]["panes"][0]["process"] == {}
+    assert result["windows"][1]["id"] == "@2"
+    assert result["windows"][1]["panes"][0]["id"] == "%3"
+    assert commands[0][:4] == ["tmux", "list-windows", "-t", "=dev"]
+    assert commands[1][:5] == ["tmux", "list-panes", "-s", "-t", "=dev"]
+
+
+def test_collect_session_windows_returns_none_when_missing_or_blank(monkeypatch):
+    monkeypatch.setattr("tmux_dashboard.collectors.shutil.which", lambda _name: "/usr/bin/tmux")
+    monkeypatch.setattr("tmux_dashboard.collectors._run_command", lambda _args: "")
+
+    assert collect_session_windows("") is None
+    assert collect_session_windows("   ") is None
+    assert collect_session_windows("missing") is None

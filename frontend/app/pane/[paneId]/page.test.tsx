@@ -15,75 +15,58 @@ vi.mock("next/navigation", () => ({
   }),
 }));
 
-const sampleSnapshot: api.Snapshot = {
-  allowed_actions: ["send_keys", "capture_pane"],
-  tmux: {
-    available: true,
-    running: true,
-    error: "",
-    sessions: [
-      {
-        name: "dev",
-        window_count: 2,
-        attached: true,
-        windows: [
-          {
-            id: "@1",
-            index: 0,
-            name: "editor",
-            active: true,
-            pane_count: 2,
-            panes: [
-              {
-                id: "%1",
-                index: 0,
-                active: true,
-                pid: "100",
-                current_command: "vim",
-                current_path: "/workspace",
-                title: "page.tsx",
-                process: { command: "vim page.tsx" },
-              },
-              {
-                id: "%2",
-                index: 1,
-                active: false,
-                pid: "101",
-                current_command: "zsh",
-                current_path: "/workspace",
-                title: "shell",
-                process: { command: "zsh" },
-              },
-            ],
-          },
-          {
-            id: "@2",
-            index: 1,
-            name: "logs",
-            active: false,
-            pane_count: 1,
-            panes: [
-              {
-                id: "%3",
-                index: 0,
-                active: true,
-                pid: "200",
-                current_command: "tail",
-                current_path: "/var/log",
-                title: "server.log",
-                process: { command: "tail -f server.log" },
-              },
-            ],
-          },
-        ],
-      },
-    ],
-  },
-  network: {
-    listening_servers: [],
-    ssh_connections: [],
-    ssh_tunnels: [],
-  },
+const sampleSessionWindows: api.SessionWindows = {
+  session: "dev",
+  windows: [
+    {
+      id: "@1",
+      index: 0,
+      name: "editor",
+      active: true,
+      pane_count: 2,
+      panes: [
+        {
+          id: "%1",
+          index: 0,
+          active: true,
+          pid: "100",
+          current_command: "vim",
+          current_path: "/workspace",
+          title: "page.tsx",
+          process: {},
+        },
+        {
+          id: "%2",
+          index: 1,
+          active: false,
+          pid: "101",
+          current_command: "zsh",
+          current_path: "/workspace",
+          title: "shell",
+          process: {},
+        },
+      ],
+    },
+    {
+      id: "@2",
+      index: 1,
+      name: "logs",
+      active: false,
+      pane_count: 1,
+      panes: [
+        {
+          id: "%3",
+          index: 0,
+          active: true,
+          pid: "200",
+          current_command: "tail",
+          current_path: "/var/log",
+          title: "server.log",
+          process: {},
+        },
+      ],
+    },
+  ],
 };
 
 function createPaneDetail(overrides: Partial<api.PaneDetail> = {}): api.PaneDetail {
@@ -101,6 +84,7 @@ function createPaneDetail(overrides: Partial<api.PaneDetail> = {}): api.PaneDeta
       process: { command: "vim page.tsx" },
     },
     output: "plain output line",
+    allowed_actions: ["send_keys", "capture_pane"],
     ...overrides,
   };
 }
@@ -151,10 +135,11 @@ describe("PanePage", () => {
     expect(pushMock).toHaveBeenCalledWith("/");
   });
 
-  it("renders ANSI colored output, plain output, and floating controls", async () => {
+  it("renders ANSI colored output, plain output, and floating controls without calling fetchSnapshot", async () => {
     const user = userEvent.setup();
     vi.spyOn(api, "fetchSession").mockResolvedValue({ authenticated: true, user: "alice" });
-    vi.spyOn(api, "fetchSnapshot").mockResolvedValue(sampleSnapshot);
+    const fetchSnapshotSpy = vi.spyOn(api, "fetchSnapshot");
+    const fetchSessionWindowsSpy = vi.spyOn(api, "fetchSessionWindows");
     vi.spyOn(api, "fetchPaneDetail").mockResolvedValue(
       createPaneDetail({
         output: "Hello World",
@@ -170,6 +155,8 @@ describe("PanePage", () => {
     expect(coloredSpan.tagName).toBe("SPAN");
     expect(coloredSpan.style.color).not.toBe("");
     expect(within(outputRegion).getByText("ok")).toBeInTheDocument();
+    expect(fetchSnapshotSpy).not.toHaveBeenCalled();
+    expect(fetchSessionWindowsSpy).not.toHaveBeenCalled();
 
     expect(scrollToMock).toHaveBeenCalledWith({ top: 0, behavior: "instant" });
 
@@ -183,7 +170,6 @@ describe("PanePage", () => {
 
   it("renders (empty) when plain output is empty", async () => {
     vi.spyOn(api, "fetchSession").mockResolvedValue({ authenticated: true, user: "alice" });
-    vi.spyOn(api, "fetchSnapshot").mockResolvedValue(sampleSnapshot);
     vi.spyOn(api, "fetchPaneDetail").mockResolvedValue(createPaneDetail({ output: "" }));
 
     renderPanePage();
@@ -191,10 +177,24 @@ describe("PanePage", () => {
     expect(await screen.findByText("(empty)")).toBeInTheDocument();
   });
 
+  it("disables send_keys actions when allowed_actions excludes send_keys", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "fetchSession").mockResolvedValue({ authenticated: true, user: "alice" });
+    const fetchSnapshotSpy = vi.spyOn(api, "fetchSnapshot");
+    vi.spyOn(api, "fetchPaneDetail").mockResolvedValue(createPaneDetail({ allowed_actions: [] }));
+
+    renderPanePage();
+    await screen.findByText("plain output line");
+    expect(fetchSnapshotSpy).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Show input" }));
+    expect(screen.getByRole("button", { name: "Send Key" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "ESC" })).toBeDisabled();
+  });
+
   it("supports Send Key, follow-up Send Enter/Cancel, empty Send Key, Clear, and ESC", async () => {
     const user = userEvent.setup();
     vi.spyOn(api, "fetchSession").mockResolvedValue({ authenticated: true, user: "alice" });
-    vi.spyOn(api, "fetchSnapshot").mockResolvedValue(sampleSnapshot);
     vi.spyOn(api, "fetchPaneDetail").mockResolvedValue(createPaneDetail());
     const postActionSpy = vi.spyOn(api, "postAction").mockResolvedValue({ returncode: 0 });
 
@@ -267,7 +267,6 @@ describe("PanePage", () => {
   it("supports quick send follow-up (Send Enter / Close) and CommandDialog insertion", async () => {
     const user = userEvent.setup();
     vi.spyOn(api, "fetchSession").mockResolvedValue({ authenticated: true, user: "alice" });
-    vi.spyOn(api, "fetchSnapshot").mockResolvedValue(sampleSnapshot);
     vi.spyOn(api, "fetchPaneDetail").mockResolvedValue(createPaneDetail());
     const postActionSpy = vi.spyOn(api, "postAction").mockResolvedValue({ returncode: 0 });
 
@@ -302,10 +301,13 @@ describe("PanePage", () => {
     expect(screen.getByLabelText("keys")).toHaveValue("pwd");
   });
 
-  it("switches windows and panes via PaneSwitcherDrawer", async () => {
+  it("loads session windows on demand and switches windows and panes via PaneSwitcherDrawer", async () => {
     const user = userEvent.setup();
     vi.spyOn(api, "fetchSession").mockResolvedValue({ authenticated: true, user: "alice" });
-    vi.spyOn(api, "fetchSnapshot").mockResolvedValue(sampleSnapshot);
+    const fetchSnapshotSpy = vi.spyOn(api, "fetchSnapshot");
+    const fetchSessionWindowsSpy = vi
+      .spyOn(api, "fetchSessionWindows")
+      .mockResolvedValue(sampleSessionWindows);
     const fetchPaneDetailSpy = vi.spyOn(api, "fetchPaneDetail").mockImplementation(async (paneId) => {
       if (paneId === "%3") {
         return createPaneDetail({
@@ -328,10 +330,16 @@ describe("PanePage", () => {
 
     renderPanePage();
     await screen.findByText("plain output line");
+    expect(fetchSnapshotSpy).not.toHaveBeenCalled();
+    expect(fetchSessionWindowsSpy).not.toHaveBeenCalled();
 
     await user.click(screen.getByRole("button", { name: "Open window and pane switcher" }));
+    await waitFor(() => {
+      expect(fetchSessionWindowsSpy).toHaveBeenCalledWith("dev");
+    });
+    expect(fetchSnapshotSpy).not.toHaveBeenCalled();
     expect(screen.getByText("dev")).toBeInTheDocument();
-    expect(screen.getByText("Panes (2)")).toBeInTheDocument();
+    expect(await screen.findByText("Panes (2)")).toBeInTheDocument();
     expect(screen.getByText("current")).toBeInTheDocument();
 
     // Switch window to #1 logs
@@ -351,7 +359,6 @@ describe("PanePage", () => {
 
   it("returns to unauthorized view when pane detail load fails with unauthorized", async () => {
     vi.spyOn(api, "fetchSession").mockResolvedValue({ authenticated: true, user: "alice" });
-    vi.spyOn(api, "fetchSnapshot").mockResolvedValue(sampleSnapshot);
     vi.spyOn(api, "fetchPaneDetail").mockRejectedValue(new Error("unauthorized"));
 
     renderPanePage();

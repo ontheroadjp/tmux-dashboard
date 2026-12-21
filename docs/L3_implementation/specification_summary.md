@@ -32,9 +32,10 @@ token payload は `{"sub": user}` で、itsdangerous の timed serializer が署
 ### Collectors
 
 - tmux session/window/pane を tab-separated format で取得し、nested JSON を構築する。根拠: `backend/tmux_dashboard/collectors.py:58-154`
+- 単一セッション向けの軽量一覧収集 `collect_session_windows()` は `tmux list-windows -t =<session>` と `tmux list-panes -s -t =<session>` のみを実行し、network 収集やペイン毎の `ps` を行わない。根拠: `backend/tmux_dashboard/collectors.py:155-234`
 - pane PID を `ps` で補完し、sensitive text を `[REDACTED]` へ置換する。根拠: `backend/tmux_dashboard/collectors.py:9-55`
-- `lsof` と `ps` から listening server、SSH connection、tunnel 候補を取得する。根拠: `backend/tmux_dashboard/collectors.py:157-207`
-- pane detail は direct metadata lookup を試し、失敗時は snapshot search へ fallback する。通常の出力と、色付き表示用の ANSI 出力を直近 200 行から取得する。`plain` では色付き取得を省略する。`alacritty` では読み取り専用で取得した配色を追加する。根拠: `backend/tmux_dashboard/collectors.py:212-232`, `backend/tmux_dashboard/collectors.py:326-353`
+- `lsof` と `ps` から listening server、SSH connection、tunnel 候補を取得する。根拠: `backend/tmux_dashboard/collectors.py:237-287`
+- pane detail は direct metadata lookup を試し、失敗時は snapshot search へ fallback する。通常の出力と、色付き表示用の ANSI 出力を直近 200 行から取得する。`plain` では色付き取得を省略する。`alacritty` では読み取り専用で取得した配色を追加する。根拠: `backend/tmux_dashboard/collectors.py:292-312`, `backend/tmux_dashboard/collectors.py:407-434`
 
 ### Actions
 
@@ -72,7 +73,7 @@ root layout（`frontend/app/layout.tsx`）で `DashboardThemeProvider`（`ThemeP
 
 ### Pane Detail
 
-ペイン詳細画面の全幅の出力領域は独立してスクロールする。ANSI 出力がある場合は文字色と背景色を表示する。Alacritty の配色が返された場合は、その配色で既定色と ANSI 16 色を描画する。ペインを開くと出力の末尾から表示し、その後の定期更新では末尾に戻さない。出力の左上に重ねた丸型ボタンで左サイドバー（`Drawer`）を開き、セレクトボックスでウィンドウを選び、その下のペイン一覧から任意のペインへ切り替えられる。出力の下端に重ねた左のボタンでダッシュボードに戻り、中央のボタンで末尾へ移動し、右のキーボードボタンで下書きを保持したまま入力欄を開閉する。スクロールと開閉は動きを減らす設定に従う。フッター上部の「コマンド」ボタンからポップアップ（初期値は「AIエージェント」と「zsh」の2タブ構成）を開き、登録済みコマンドを選ぶとポップアップを閉じて入力欄へセットし入力欄を開く。ポップアップ内の編集モードからコマンドの追加・削除・並べ替えおよびタブの作成・削除が可能で、変更内容はブラウザの `localStorage` に永続化される。許可された操作は選択中のペインへ送信し、入力欄のフォーカス中はポーリングを抑止する。文字を入力して Send が成功すると入力欄を閉じて出力の末尾に移動し、出力上に Send Enter と Cancel を表示する。Send Enter は Enter を送り、Cancel は空欄の Send Key と同じ Ctrl+U を送る。空欄（空白のみを含む）のまま Send Key を送信した場合は Ctrl+U を送って入力欄を閉じ出力の末尾に移動し、Send Enter と Cancel は表示しない。クイック送信の成功後は Send Enter と Closeを表示し、出力を約3秒ごとに更新する。Close はボタンを片付ける操作で、tmux へのキー送信は行わない。
+ペイン詳細画面は 3 秒ごとに `GET /api/panes/<pane_id>` のみをポーリングし（`GET /api/snapshot` は呼ばない）、同レスポンスの `allowed_actions` で操作権限を判定する。出力の左上に重ねた丸型ボタンで左サイドバー（`Drawer`）を開いたときのみ、`GET /api/sessions/<session_name>/windows` をオンデマンド取得して同一セッション内のウィンドウ・ペイン一覧を表示し、任意のペインへ切り替えられる。全幅の出力領域は独立してスクロールする。ANSI 出力がある場合は文字色と背景色を表示する。Alacritty の配色が返された場合は、その配色で既定色と ANSI 16 色を描画する。ペインを開くと出力の末尾から表示し、その後の定期更新では末尾に戻さない。出力の下端に重ねた左のボタンでダッシュボードに戻り、中央のボタンで末尾へ移動し、右のキーボードボタンで下書きを保持したまま入力欄を開閉する。スクロールと開閉は動きを減らす設定に従う。フッター上部の「コマンド」ボタンからポップアップ（初期値は「AIエージェント」と「zsh」の2タブ構成）を開き、登録済みコマンドを選ぶとポップアップを閉じて入力欄へセットし入力欄を開く。ポップアップ内の編集モードからコマンドの追加・削除・並べ替えおよびタブの作成・削除が可能で、変更内容はブラウザの `localStorage` に永続化される。許可された操作は選択中のペインへ送信し、入力欄のフォーカス中はポーリングを抑止する。文字を入力して Send が成功すると入力欄を閉じて出力の末尾に移動し、出力上に Send Enter と Cancel を表示する。Send Enter は Enter を送り、Cancel は空欄の Send Key と同じ Ctrl+U を送る。空欄（空白のみを含む）のまま Send Key を送信した場合は Ctrl+U を送って入力欄を閉じ出力の末尾に移動し、Send Enter と Cancel は表示しない。クイック送信の成功後は Send Enter と Closeを表示し、出力を約3秒ごとに更新する。Close はボタンを片付ける操作で、tmux へのキー送信は行わない。
 
 根拠: `frontend/app/pane/[paneId]/page.tsx`, `frontend/app/pane/[paneId]/usePanePolling.ts`, `frontend/app/pane/[paneId]/PaneSwitcherDrawer.tsx`, `frontend/app/pane/[paneId]/PaneInputPanel.tsx`, `frontend/app/pane/[paneId]/CommandDialog.tsx`, `frontend/lib/command-presets.ts`
 

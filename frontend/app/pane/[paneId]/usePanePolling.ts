@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { fetchPaneDetail, fetchSnapshot, type PaneDetail } from "../../../lib/api";
+import { fetchPaneDetail, fetchSessionWindows, type PaneDetail } from "../../../lib/api";
 
 const POLL_MS = 3000;
 
@@ -19,6 +19,7 @@ type UsePanePollingOptions = {
   paneIdParam: string;
   isAuthenticated: boolean;
   pollingPaused: boolean;
+  drawerOpen: boolean;
   onUnauthorized: () => void;
   onSelectionChange?: () => void;
 };
@@ -27,12 +28,16 @@ export function usePanePolling({
   paneIdParam,
   isAuthenticated,
   pollingPaused,
+  drawerOpen,
   onUnauthorized,
   onSelectionChange,
 }: UsePanePollingOptions) {
   const [detail, setDetail] = useState<PaneDetail | null>(null);
   const [loadedSelection, setLoadedSelection] = useState<PaneSelection | null>(null);
-  const [sessionWindows, setSessionWindows] = useState<WindowTab[]>([]);
+  const [fetchedSessionWindows, setFetchedSessionWindows] = useState<{
+    sessionName: string;
+    windows: WindowTab[];
+  } | null>(null);
   const [activePaneId, setActivePaneId] = useState("");
   const [allowedActions, setAllowedActions] = useState<string[]>([]);
   const [error, setError] = useState("");
@@ -41,9 +46,28 @@ export function usePanePolling({
   const selectedPaneRef = useRef<PaneSelection>({ paneId: paneIdParam });
   const nextLoadRef = useRef(0);
   const appliedLoadRef = useRef(0);
+  const windowsLoadRef = useRef(0);
 
   const actionPaneId = activePaneId || detail?.pane.id || paneIdParam;
   const allowed = useMemo(() => new Set(allowedActions), [allowedActions]);
+  const currentSessionName = detail?.session.name ?? "";
+
+  const sessionWindows = useMemo<WindowTab[]>(() => {
+    const baseWindows =
+      fetchedSessionWindows && fetchedSessionWindows.sessionName === currentSessionName
+        ? [...fetchedSessionWindows.windows]
+        : [];
+    if (detail && !baseWindows.some((window) => window.id === detail.window.id)) {
+      baseWindows.push({
+        id: detail.window.id,
+        index: detail.window.index,
+        name: detail.window.name,
+        active: detail.window.active,
+        panes: [detail.pane],
+      });
+    }
+    return baseWindows;
+  }, [fetchedSessionWindows, currentSessionName, detail]);
 
   const selectPane = useCallback((paneId: string) => {
     if (selectedPaneRef.current.paneId !== paneId) {
@@ -65,45 +89,14 @@ export function usePanePolling({
     const loadId = ++nextLoadRef.current;
     try {
       setError("");
-      const [paneDetail, snapshot] = await Promise.all([
-        fetchPaneDetail(targetPaneId),
-        fetchSnapshot(),
-      ]);
+      const paneDetail = await fetchPaneDetail(targetPaneId);
       if (selection !== selectedPaneRef.current || loadId < appliedLoadRef.current) return;
 
       appliedLoadRef.current = loadId;
       setDetail(paneDetail);
       setLoadedSelection(selection);
       setOutputLoad(loadId);
-      setAllowedActions(snapshot.allowed_actions);
-
-      const session = snapshot.tmux.sessions.find((item) => item.name === paneDetail.session.name);
-      const windows: WindowTab[] = (session?.windows ?? []).map((window) => ({
-        id: window.id,
-        index: window.index,
-        name: window.name,
-        active: window.active,
-        panes: window.panes,
-      }));
-      const hasCurrentWindow = windows.some((window) => window.id === paneDetail.window.id);
-      if (!hasCurrentWindow) {
-        windows.push({
-          id: paneDetail.window.id,
-          index: paneDetail.window.index,
-          name: paneDetail.window.name,
-          active: paneDetail.window.active,
-          panes: [paneDetail.pane],
-        });
-      }
-      setSessionWindows(windows);
-
-      const currentWindow = windows.find((window) => window.id === paneDetail.window.id);
-      const panes = currentWindow?.panes ?? [paneDetail.pane];
-
-      if (!panes.some((pane) => pane.id === targetPaneId)) {
-        const nextPaneId = panes[0]?.id ?? targetPaneId;
-        selectPane(nextPaneId);
-      }
+      setAllowedActions(paneDetail.allowed_actions ?? []);
     } catch (e) {
       if (selection !== selectedPaneRef.current || loadId < appliedLoadRef.current) return;
 
@@ -114,7 +107,7 @@ export function usePanePolling({
       }
       setError(message);
     }
-  }, [onUnauthorized, selectPane]);
+  }, [onUnauthorized]);
 
   const refreshPane = useCallback(async (targetPaneId: string, inBackground = false): Promise<number> => {
     const refreshAfter = nextLoadRef.current + 1;
@@ -149,6 +142,44 @@ export function usePanePolling({
 
     return () => window.clearInterval(timer);
   }, [isAuthenticated, activePaneId, paneIdParam, pollingPaused, load]);
+
+  useEffect(() => {
+    if (!drawerOpen || !isAuthenticated || !currentSessionName) {
+      return;
+    }
+
+    const requestId = ++windowsLoadRef.current;
+    let cancelled = false;
+
+    void (async () => {
+      try {
+        const data = await fetchSessionWindows(currentSessionName);
+        if (cancelled || requestId !== windowsLoadRef.current) return;
+
+        const windows: WindowTab[] = data.windows.map((window) => ({
+          id: window.id,
+          index: window.index,
+          name: window.name,
+          active: window.active,
+          panes: window.panes,
+        }));
+        setFetchedSessionWindows({ sessionName: currentSessionName, windows });
+      } catch (e) {
+        if (cancelled || requestId !== windowsLoadRef.current) return;
+
+        const message = e instanceof Error ? e.message : "failed to load session windows";
+        if (message === "unauthorized") {
+          onUnauthorized();
+          return;
+        }
+        setError(message);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [drawerOpen, isAuthenticated, currentSessionName, onUnauthorized]);
 
   return {
     detail,

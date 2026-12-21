@@ -218,7 +218,8 @@ Git 追跡対象の template:
 | GET | `/api/auth/session` | Bearer | session verification |
 | POST | `/api/auth/logout` | No | logout acknowledgement |
 | GET | `/api/snapshot` | Bearer | tmux/network snapshot |
-| GET | `/api/panes/<pane_id>` | Bearer | pane metadata and output |
+| GET | `/api/panes/<pane_id>` | Bearer | pane metadata, output, and allowed actions |
+| GET | `/api/sessions/<session_name>/windows` | Bearer | lightweight tmux window/pane list for a session |
 | POST | `/api/actions/<action>` | Bearer | allowed tmux action |
 
 詳細: `docs/L3_implementation/api.md`
