@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as api from "../lib/api";
@@ -106,6 +106,13 @@ const sampleSnapshot: api.Snapshot = {
   },
 };
 
+function setVisibilityState(state: DocumentVisibilityState) {
+  Object.defineProperty(document, "visibilityState", {
+    configurable: true,
+    value: state,
+  });
+}
+
 function renderPage() {
   return render(
     <DashboardThemeProvider>
@@ -120,6 +127,8 @@ describe("Top Page", () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
+    setVisibilityState("visible");
     vi.restoreAllMocks();
   });
 
@@ -218,5 +227,70 @@ describe("Top Page", () => {
     await waitFor(() => {
       expect(screen.getByText("tmux dashboard login")).toBeInTheDocument();
     });
+  });
+
+  it("pauses polling while document is hidden and triggers an immediate refresh when visible again", async () => {
+    vi.useFakeTimers();
+    setVisibilityState("visible");
+    vi.spyOn(api, "fetchSession").mockResolvedValue({
+      authenticated: true,
+      user: "alice",
+    });
+    const fetchSnapshotSpy = vi.spyOn(api, "fetchSnapshot").mockResolvedValue(sampleSnapshot);
+
+    renderPage();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(fetchSnapshotSpy).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3000);
+    });
+    expect(fetchSnapshotSpy).toHaveBeenCalledTimes(2);
+
+    await act(async () => {
+      setVisibilityState("hidden");
+      document.dispatchEvent(new Event("visibilitychange"));
+      await vi.advanceTimersByTimeAsync(9000);
+    });
+    expect(fetchSnapshotSpy).toHaveBeenCalledTimes(2);
+
+    await act(async () => {
+      setVisibilityState("visible");
+      document.dispatchEvent(new Event("visibilitychange"));
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(fetchSnapshotSpy).toHaveBeenCalledTimes(3);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3000);
+    });
+    expect(fetchSnapshotSpy).toHaveBeenCalledTimes(4);
+  });
+
+  it("does not poll on initial mount when document starts hidden and fetches once visible", async () => {
+    vi.useFakeTimers();
+    setVisibilityState("hidden");
+    vi.spyOn(api, "fetchSession").mockResolvedValue({
+      authenticated: true,
+      user: "alice",
+    });
+    const fetchSnapshotSpy = vi.spyOn(api, "fetchSnapshot").mockResolvedValue(sampleSnapshot);
+
+    renderPage();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(6000);
+    });
+    expect(fetchSnapshotSpy).not.toHaveBeenCalled();
+
+    await act(async () => {
+      setVisibilityState("visible");
+      document.dispatchEvent(new Event("visibilitychange"));
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(fetchSnapshotSpy).toHaveBeenCalledTimes(1);
   });
 });

@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as api from "../../../lib/api";
@@ -89,6 +89,13 @@ function createPaneDetail(overrides: Partial<api.PaneDetail> = {}): api.PaneDeta
   };
 }
 
+function setVisibilityState(state: DocumentVisibilityState) {
+  Object.defineProperty(document, "visibilityState", {
+    configurable: true,
+    value: state,
+  });
+}
+
 function renderPanePage() {
   return render(
     <DashboardThemeProvider>
@@ -111,6 +118,8 @@ describe("PanePage", () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
+    setVisibilityState("visible");
     HTMLElement.prototype.scrollTo = originalScrollTo;
     vi.restoreAllMocks();
   });
@@ -364,5 +373,111 @@ describe("PanePage", () => {
     renderPanePage();
 
     expect(await screen.findByText("unauthorized")).toBeInTheDocument();
+  });
+
+  it("pauses pane polling while document is hidden and refreshes immediately when visible again", async () => {
+    vi.useFakeTimers();
+    setVisibilityState("visible");
+    vi.spyOn(api, "fetchSession").mockResolvedValue({ authenticated: true, user: "alice" });
+    const fetchPaneDetailSpy = vi.spyOn(api, "fetchPaneDetail").mockResolvedValue(createPaneDetail());
+
+    renderPanePage();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(fetchPaneDetailSpy).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3000);
+    });
+    expect(fetchPaneDetailSpy).toHaveBeenCalledTimes(2);
+
+    await act(async () => {
+      setVisibilityState("hidden");
+      document.dispatchEvent(new Event("visibilitychange"));
+      await vi.advanceTimersByTimeAsync(9000);
+    });
+    expect(fetchPaneDetailSpy).toHaveBeenCalledTimes(2);
+
+    await act(async () => {
+      setVisibilityState("visible");
+      document.dispatchEvent(new Event("visibilitychange"));
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(fetchPaneDetailSpy).toHaveBeenCalledTimes(3);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3000);
+    });
+    expect(fetchPaneDetailSpy).toHaveBeenCalledTimes(4);
+  });
+
+  it("does not poll on initial mount when document starts hidden and fetches once visible", async () => {
+    vi.useFakeTimers();
+    setVisibilityState("hidden");
+    vi.spyOn(api, "fetchSession").mockResolvedValue({ authenticated: true, user: "alice" });
+    const fetchPaneDetailSpy = vi.spyOn(api, "fetchPaneDetail").mockResolvedValue(createPaneDetail());
+
+    renderPanePage();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(6000);
+    });
+    expect(fetchPaneDetailSpy).not.toHaveBeenCalled();
+
+    await act(async () => {
+      setVisibilityState("visible");
+      document.dispatchEvent(new Event("visibilitychange"));
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(fetchPaneDetailSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not refresh on becoming visible while polling is paused by input focus", async () => {
+    vi.useFakeTimers();
+    setVisibilityState("visible");
+    vi.spyOn(api, "fetchSession").mockResolvedValue({ authenticated: true, user: "alice" });
+    const fetchPaneDetailSpy = vi.spyOn(api, "fetchPaneDetail").mockResolvedValue(createPaneDetail());
+
+    renderPanePage();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(fetchPaneDetailSpy).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "Show input" }));
+    fireEvent.focus(screen.getByLabelText("keys"));
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(6000);
+    });
+    expect(fetchPaneDetailSpy).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      setVisibilityState("hidden");
+      document.dispatchEvent(new Event("visibilitychange"));
+      await vi.advanceTimersByTimeAsync(6000);
+    });
+    expect(fetchPaneDetailSpy).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      setVisibilityState("visible");
+      document.dispatchEvent(new Event("visibilitychange"));
+      await vi.advanceTimersByTimeAsync(6000);
+    });
+    expect(fetchPaneDetailSpy).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      fireEvent.blur(screen.getByLabelText("keys"));
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(fetchPaneDetailSpy).toHaveBeenCalledTimes(2);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3000);
+    });
+    expect(fetchPaneDetailSpy).toHaveBeenCalledTimes(3);
   });
 });
