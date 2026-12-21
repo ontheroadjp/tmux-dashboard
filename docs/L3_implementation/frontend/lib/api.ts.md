@@ -1,7 +1,23 @@
-# ペイン詳細 API クライアント
+# Frontend API クライアント (`frontend/lib/api.ts`)
 
-`fetchPaneDetail` は既存の `output` に加えて、サーバーが返した場合に `output_ansi` と `output_palette` を渡す。追加フィールドは省略できる。
+## 目的・役割
+ブラウザから same-origin `/api`（または `NEXT_PUBLIC_API_BASE`）経由でバックエンド API を呼び出す型付きクライアント関数と共有レスポンス型を提供する。
 
-根拠コード
+## 動作の概要と主要な判定ロジック・フロー
+- 共有型 `ProcessInfo` と `PaneInfo` を単一定義し、`Snapshot` のペイン配列と `PaneDetail` の `pane` で共通利用する。
+- `requestApi` が URL 組み立てと `fetch` のネットワークエラー捕捉（`<label> request failed: <msg> (<url>)`）を担当する。
+- `assertAuthorizedAndOk` が HTTP 401 を `Error("unauthorized")` に統一し、その他の非 2xx 応答を指定詳細メッセージまたはステータス付きエラーへ変換する。
+- `parseJsonSafely` がレスポンス JSON の安全な解析（失敗時 `{}`）を共通化する。
+- `fetchPaneDetail` は `output` に加えて、サーバーが返した `output_ansi`（文字列型のみ採用）と `output_palette` を返す。
+- `postAction` のエラー詳細優先順位は `stderr` → `error` → `stdout` → ステータス付きフォールバック。
+- `login` / `fetchSession` / `logout` は認証系エンドポイントを呼び出し、`fetchSession` は非 2xx 時に `{ authenticated: false, user: "" }` を返す。
 
-- `frontend/lib/api.ts:118-143`
+## 統合ポイント
+- 呼び出し元: `frontend/app/page.tsx`, `frontend/app/pane/[paneId]/page.tsx`
+- 呼び出し先: Next.js Route Handlers (`/api/snapshot`, `/api/panes/[paneId]`, `/api/actions/[action]`, `/api/auth/{login,session,logout}`)
+- テスト: `frontend/lib/api.test.ts`
+
+## 根拠コード
+- `frontend/lib/api.ts:23-86`（共有型 `ProcessInfo`, `PaneInfo`, `Snapshot`, `AuthSession`, `PaneDetail`）
+- `frontend/lib/api.ts:88-120`（共通ヘルパー `requestApi`, `assertAuthorizedAndOk`, `parseJsonSafely`）
+- `frontend/lib/api.ts:122-211`（公開 API 関数）

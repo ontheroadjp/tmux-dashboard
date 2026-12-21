@@ -1,5 +1,7 @@
 import type { TerminalPalette } from "./terminal-colors";
 
+const DEFAULT_LOGIN_EXPIRES_IN_SECONDS = 86400;
+
 function resolveApiBase(): string {
   const fromEnv = process.env.NEXT_PUBLIC_API_BASE?.trim();
   if (fromEnv) {
@@ -18,6 +20,25 @@ function buildApiUrl(path: string): string {
   return `${API_BASE}${path}`;
 }
 
+export type ProcessInfo = {
+  pid?: string;
+  ppid?: string;
+  user?: string;
+  elapsed?: string;
+  command?: string;
+};
+
+export type PaneInfo = {
+  id: string;
+  index: number;
+  active: boolean;
+  pid: string;
+  current_command: string;
+  current_path: string;
+  title: string;
+  process: ProcessInfo;
+};
+
 export type Snapshot = {
   allowed_actions: string[];
   tmux: {
@@ -34,22 +55,7 @@ export type Snapshot = {
         name: string;
         active: boolean;
         pane_count: number;
-        panes: Array<{
-          id: string;
-          index: number;
-          active: boolean;
-          pid: string;
-          current_command: string;
-          current_path: string;
-          title: string;
-          process: {
-            pid?: string;
-            ppid?: string;
-            user?: string;
-            elapsed?: string;
-            command?: string;
-          };
-        }>;
+        panes: PaneInfo[];
       }>;
     }>;
   };
@@ -76,61 +82,60 @@ export type PaneDetail = {
     name: string;
     active: boolean;
   };
-  pane: {
-    id: string;
-    index: number;
-    active: boolean;
-    pid: string;
-    current_command: string;
-    current_path: string;
-    title: string;
-    process: {
-      pid?: string;
-      ppid?: string;
-      user?: string;
-      elapsed?: string;
-      command?: string;
-    };
-  };
+  pane: PaneInfo;
   output: string;
   output_ansi?: string;
   output_palette?: TerminalPalette;
 };
 
-export async function fetchSnapshot(): Promise<Snapshot> {
-  const url = buildApiUrl("/snapshot");
-  let resp: Response;
+async function requestApi(
+  path: string,
+  init: RequestInit,
+  label: string
+): Promise<{ url: string; resp: Response }> {
+  const url = buildApiUrl(path);
   try {
-    resp = await fetch(url, { cache: "no-store" });
+    const resp = await fetch(url, init);
+    return { url, resp };
   } catch (error) {
     const msg = error instanceof Error ? error.message : "network error";
-    throw new Error(`snapshot request failed: ${msg} (${url})`);
+    throw new Error(`${label} request failed: ${msg} (${url})`);
   }
-  if (!resp.ok) {
-    if (resp.status === 401) {
-      throw new Error("unauthorized");
-    }
-    throw new Error(`snapshot request failed: ${resp.status} (${url})`);
+}
+
+function assertAuthorizedAndOk(
+  resp: Response,
+  url: string,
+  failureLabel: string,
+  detail?: string
+): void {
+  if (resp.ok) {
+    return;
   }
+  if (resp.status === 401) {
+    throw new Error("unauthorized");
+  }
+  throw new Error(detail ?? `${failureLabel}: ${resp.status} (${url})`);
+}
+
+async function parseJsonSafely<T extends Record<string, unknown>>(resp: Response): Promise<Partial<T>> {
+  return (await resp.json().catch(() => ({}))) as Partial<T>;
+}
+
+export async function fetchSnapshot(): Promise<Snapshot> {
+  const { url, resp } = await requestApi("/snapshot", { cache: "no-store" }, "snapshot");
+  assertAuthorizedAndOk(resp, url, "snapshot request failed");
   return (await resp.json()) as Snapshot;
 }
 
 export async function fetchPaneDetail(paneId: string): Promise<PaneDetail> {
   const encodedPaneId = encodeURIComponent(paneId);
-  const url = buildApiUrl(`/panes/${encodedPaneId}`);
-  let resp: Response;
-  try {
-    resp = await fetch(url, { cache: "no-store" });
-  } catch (error) {
-    const msg = error instanceof Error ? error.message : "network error";
-    throw new Error(`pane detail request failed: ${msg} (${url})`);
-  }
-  if (!resp.ok) {
-    if (resp.status === 401) {
-      throw new Error("unauthorized");
-    }
-    throw new Error(`pane detail request failed: ${resp.status} (${url})`);
-  }
+  const { url, resp } = await requestApi(
+    `/panes/${encodedPaneId}`,
+    { cache: "no-store" },
+    "pane detail"
+  );
+  assertAuthorizedAndOk(resp, url, "pane detail request failed");
   const json = (await resp.json()) as { ok: boolean } & PaneDetail;
   return {
     session: json.session,
@@ -143,32 +148,25 @@ export async function fetchPaneDetail(paneId: string): Promise<PaneDetail> {
 }
 
 export async function postAction(action: string, payload: Record<string, unknown>) {
-  const url = buildApiUrl(`/actions/${action}`);
-  let resp: Response;
-  try {
-    resp = await fetch(url, {
+  const { url, resp } = await requestApi(
+    `/actions/${action}`,
+    {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
-    });
-  } catch (error) {
-    const msg = error instanceof Error ? error.message : "network error";
-    throw new Error(`action request failed: ${msg} (${url})`);
-  }
+    },
+    "action"
+  );
 
-  const json = (await resp.json().catch(() => ({}))) as {
+  const json = await parseJsonSafely<{
     error?: string;
     stderr?: string;
     stdout?: string;
     returncode?: number;
-  };
-  if (!resp.ok) {
-    if (resp.status === 401) {
-      throw new Error("unauthorized");
-    }
-    const detail = json.stderr || json.error || json.stdout;
-    throw new Error(detail ?? `action failed: ${resp.status} (${url})`);
-  }
+  }>(resp);
+
+  const detail = json.stderr || json.error || json.stdout;
+  assertAuthorizedAndOk(resp, url, "action failed", detail);
   return json;
 }
 
@@ -179,25 +177,25 @@ export async function login(user: string, password: string): Promise<{ user: str
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ user, password }),
   });
-  const json = (await resp.json().catch(() => ({}))) as {
+  const json = await parseJsonSafely<{
     ok?: boolean;
     user?: string;
     expires_in?: number;
     error?: string;
-  };
+  }>(resp);
   if (!resp.ok || !json.ok) {
     throw new Error(json.error ?? `login failed: ${resp.status} (${url})`);
   }
-  return { user: json.user ?? "", expires_in: json.expires_in ?? 86400 };
+  return { user: json.user ?? "", expires_in: json.expires_in ?? DEFAULT_LOGIN_EXPIRES_IN_SECONDS };
 }
 
 export async function fetchSession(): Promise<AuthSession> {
   const url = buildApiUrl("/auth/session");
   const resp = await fetch(url, { cache: "no-store" });
-  const json = (await resp.json().catch(() => ({}))) as {
+  const json = await parseJsonSafely<{
     authenticated?: boolean;
     user?: string;
-  };
+  }>(resp);
   if (!resp.ok) {
     return { authenticated: false, user: "" };
   }

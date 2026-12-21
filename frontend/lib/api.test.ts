@@ -1,0 +1,255 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  fetchPaneDetail,
+  fetchSession,
+  fetchSnapshot,
+  login,
+  logout,
+  postAction,
+  type PaneInfo,
+  type Snapshot,
+} from "./api";
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe("fetchSnapshot", () => {
+  it("fetches and returns snapshot with cache: no-store", async () => {
+    const pane: PaneInfo = {
+      id: "%1",
+      index: 0,
+      active: true,
+      pid: "1234",
+      current_command: "zsh",
+      current_path: "/tmp",
+      title: "main",
+      process: { pid: "1234", command: "zsh" },
+    };
+    const snapshot: Snapshot = {
+      allowed_actions: ["kill-pane"],
+      tmux: {
+        available: true,
+        running: true,
+        error: "",
+        sessions: [
+          {
+            name: "dev",
+            window_count: 1,
+            attached: true,
+            windows: [
+              {
+                id: "@1",
+                index: 0,
+                name: "editor",
+                active: true,
+                pane_count: 1,
+                panes: [pane],
+              },
+            ],
+          },
+        ],
+      },
+      network: {
+        listening_servers: [],
+        ssh_connections: [],
+        ssh_tunnels: [],
+      },
+    };
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(snapshot));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await fetchSnapshot();
+
+    expect(result).toEqual(snapshot);
+    expect(fetchMock).toHaveBeenCalledWith("/api/snapshot", { cache: "no-store" });
+  });
+
+  it("throws unauthorized on 401", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({ error: "nope" }, 401)));
+
+    await expect(fetchSnapshot()).rejects.toThrow("unauthorized");
+  });
+
+  it("throws formatted error on non-401 HTTP error", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({}, 503)));
+
+    await expect(fetchSnapshot()).rejects.toThrow("snapshot request failed: 503 (/api/snapshot)");
+  });
+
+  it("throws formatted error on network failure", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("ECONNREFUSED")));
+
+    await expect(fetchSnapshot()).rejects.toThrow(
+      "snapshot request failed: ECONNREFUSED (/api/snapshot)"
+    );
+  });
+});
+
+describe("fetchPaneDetail", () => {
+  it("encodes paneId and normalizes output_ansi", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      jsonResponse({
+        ok: true,
+        session: { name: "dev", attached: true },
+        window: { id: "@1", index: 0, name: "main", active: true },
+        pane: {
+          id: "%12",
+          index: 0,
+          active: true,
+          pid: "42",
+          current_command: "bash",
+          current_path: "/home",
+          title: "shell",
+          process: {},
+        },
+        output: "hello",
+        output_ansi: "\u001b[32mhello\u001b[0m",
+      })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const detail = await fetchPaneDetail("%12");
+
+    expect(fetchMock).toHaveBeenCalledWith("/api/panes/%2512", { cache: "no-store" });
+    expect(detail.output).toBe("hello");
+    expect(detail.output_ansi).toBe("\u001b[32mhello\u001b[0m");
+  });
+
+  it("drops non-string output_ansi", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        jsonResponse({
+          ok: true,
+          session: { name: "dev", attached: false },
+          window: { id: "@1", index: 0, name: "main", active: true },
+          pane: {
+            id: "%1",
+            index: 0,
+            active: true,
+            pid: "42",
+            current_command: "bash",
+            current_path: "/home",
+            title: "shell",
+            process: {},
+          },
+          output: "plain",
+          output_ansi: 123,
+        })
+      )
+    );
+
+    const detail = await fetchPaneDetail("%1");
+    expect(detail.output_ansi).toBeUndefined();
+  });
+
+  it("throws unauthorized on 401 and formatted error on other failures", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({}, 401)));
+    await expect(fetchPaneDetail("%1")).rejects.toThrow("unauthorized");
+
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({}, 404)));
+    await expect(fetchPaneDetail("%1")).rejects.toThrow(
+      "pane detail request failed: 404 (/api/panes/%251)"
+    );
+
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue("offline"));
+    await expect(fetchPaneDetail("%1")).rejects.toThrow(
+      "pane detail request failed: network error (/api/panes/%251)"
+    );
+  });
+});
+
+describe("postAction", () => {
+  it("posts JSON payload and returns parsed response", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ stdout: "ok", returncode: 0 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await postAction("send-keys", { pane_id: "%1", command: "ls" });
+
+    expect(result).toEqual({ stdout: "ok", returncode: 0 });
+    expect(fetchMock).toHaveBeenCalledWith("/api/actions/send-keys", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ pane_id: "%1", command: "ls" }),
+    });
+  });
+
+  it("throws unauthorized on 401", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({ error: "expired" }, 401)));
+
+    await expect(postAction("kill-pane", {})).rejects.toThrow("unauthorized");
+  });
+
+  it("prioritizes stderr, then error, then stdout, then status fallback", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(jsonResponse({ stderr: "err-s", error: "err-e", stdout: "out" }, 400))
+    );
+    await expect(postAction("run", {})).rejects.toThrow("err-s");
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(jsonResponse({ error: "err-e", stdout: "out" }, 400))
+    );
+    await expect(postAction("run", {})).rejects.toThrow("err-e");
+
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({ stdout: "out" }, 400)));
+    await expect(postAction("run", {})).rejects.toThrow("out");
+
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("not-json", { status: 500 })));
+    await expect(postAction("run", {})).rejects.toThrow("action failed: 500 (/api/actions/run)");
+  });
+
+  it("throws formatted error on network failure", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("timeout")));
+
+    await expect(postAction("run", {})).rejects.toThrow(
+      "action request failed: timeout (/api/actions/run)"
+    );
+  });
+});
+
+describe("auth helpers", () => {
+  it("login returns user and expires_in with default fallback", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({ ok: true, user: "alice" })));
+    await expect(login("alice", "secret")).resolves.toEqual({ user: "alice", expires_in: 86400 });
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(jsonResponse({ ok: false, error: "invalid credentials" }, 401))
+    );
+    await expect(login("alice", "wrong")).rejects.toThrow("invalid credentials");
+
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("", { status: 502 })));
+    await expect(login("alice", "wrong")).rejects.toThrow("login failed: 502 (/api/auth/login)");
+  });
+
+  it("fetchSession returns authenticated session or unauthenticated fallback", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(jsonResponse({ authenticated: true, user: "alice" }))
+    );
+    await expect(fetchSession()).resolves.toEqual({ authenticated: true, user: "alice" });
+
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({ error: "unauthorized" }, 401)));
+    await expect(fetchSession()).resolves.toEqual({ authenticated: false, user: "" });
+  });
+
+  it("logout sends POST to /api/auth/logout", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ ok: true }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await logout();
+
+    expect(fetchMock).toHaveBeenCalledWith("/api/auth/logout", { method: "POST" });
+  });
+});
