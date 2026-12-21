@@ -18,3 +18,7 @@
 - `frontend/lib/command-presets.ts:1-45`
 - `frontend/lib/command-presets.ts:47-146`
 - `frontend/lib/command-presets.ts:148-247`
+
+## 変更履歴（git log より自動生成）
+
+- 61c5ca1 feat(#73): allow editing tabs and commands in quick command popup

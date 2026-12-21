@@ -14,3 +14,7 @@
 
 - `frontend/app/pane/[paneId]/CommandDialog.tsx:39-145`
 - `frontend/app/pane/[paneId]/CommandDialog.tsx:147-379`
+
+## 変更履歴（git log より自動生成）
+
+- 61c5ca1 feat(#73): allow editing tabs and commands in quick command popup

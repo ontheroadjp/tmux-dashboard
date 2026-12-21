@@ -17,7 +17,8 @@
 
 ## 変更履歴（git log より自動生成）
 
-- f90819f fix(#71): hide Send Enter and Cancel buttons on empty Send Key
+- 61c5ca1 feat(#73): allow editing tabs and commands in quick command popup
+- be15318 fix(#71): hide Send Enter and Cancel buttons on empty Send Key (#72)
 - fcc4a15 feat(#69): add pane sidebar switcher and quick command popup (#70)
 - a1eb5d3 fix: allow text selection in pane output on iOS
 - 08f1ef5 feat(#67): add an opt-in Alacritty pane palette (#68)
@@ -26,4 +27,3 @@
 - 89a772f feat(#61): separate sending pane input from confirmation (#62)
 - 3a5ac2d feat(#59): float pane controls over terminal output (#60)
 - ea7e00c feat(#57): expand pane output and collapse input (#58)
-- 3106998 fix: clear keys textbox after send enter
