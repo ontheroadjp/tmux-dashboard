@@ -15,6 +15,7 @@ Key scripts:
 - `start`: starts the production Next.js server on port 4000.
 - `restart`: builds the frontend, stops any current TCP listener on port 4000 via `fuser -k 4000/tcp`, then runs `start`.
 - `typecheck`: runs TypeScript without emitting compiled files.
+- `test`: runs the frontend Vitest suite once (`vitest run`).
 
 The `restart` script treats a missing port-4000 listener as non-fatal with `|| true`, so a clean start and an occupied-port restart use the same command path. The final `npm run start` remains a foreground process because it delegates to the existing Next.js start script.
 
@@ -28,7 +29,7 @@ No additional package dependency is used for restart behavior. The command relie
 
 - Repository command inventory maps `frontend:*` commands to these npm scripts.
 - Linux production frontend service runs the same Next.js production server shape on port 4000.
-- CI and local verification call `typecheck` and `build` through npm.
+- CI and local verification call `typecheck`, `test`, and `build` through npm.
 
 ## Caveats
 
@@ -38,8 +39,8 @@ No additional package dependency is used for restart behavior. The command relie
 
 ## Code References
 
-- `frontend/package.json:5-10`
-- `frontend/package.json:12-27`
+- `frontend/package.json:5-11`
+- `frontend/package.json:13-35`
 
 ## 変更履歴（git log より自動生成）
 
