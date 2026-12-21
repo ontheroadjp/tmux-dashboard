@@ -8,10 +8,11 @@
 
 ## 動作の概要と主要な判定ロジック・フロー
 - 出力はビューポート全幅の領域で独立してスクロールする。ペインを開くと最初に取得した出力の末尾を `scrollToLatest("instant")` で表示し、以降の定期取得では位置を戻さない。最新出力ボタン・空送信・フォローアップ表示時は `scrollToLatest()` を共通利用する。
-- 送信先ペイン ID は `usePanePolling` が解決する `actionPaneId` を一貫して再利用する（`runAction`, `onSendKeys`, `onSendEscape`, `onQuickSend`, `handleSidebarPaneSelect`, `PaneSwitcherDrawer`）。
+- 送信先ペイン ID は `usePanePolling` が解決する `actionPaneId` を一貫して再利用する（`runAction`, `onSendKeys`, `onSendEscape`, `onQuickSend`, `onQuickSendKey`, `handleSidebarPaneSelect`, `PaneSwitcherDrawer`）。
 - 出力の上端左の丸型ボタンで `PaneSwitcherDrawer` を開き、下端の丸型ボタンでダッシュボードへ戻る、最新出力へ移動する、入力欄を開閉する。
 - 文字を入力して `Send Key` が成功すると入力欄を閉じ、送信先ペインの出力が送信後に更新されると `Send Enter` と `Cancel` を表示する。`Send Enter` で `Enter` を送り（未編集なら下書きをクリア）、`Cancel` で `C-u` を送る。空欄（空白のみ含む）の `Send Key` は `C-u` を送って入力欄を閉じ、`scrollToLatest()` で末尾へ移動し、フォローアップボタンは表示しない。
 - クイック送信（`1, 2, 3, OK, Yes`）は文字のみを送信して入力欄を閉じ、`Send Enter` と `Close` を表示する（どちらも下書きを保持する）。
+- フッター上部の常時表示クイック送信キー（`Up`, `Down`, `Enter`）は `onQuickSendKey` により `send_keys` で単一キーを即時送信して出力を更新し、入力欄の開閉状態と下書きを維持し、フォローアップボタンは表示しない。
 - `CommandDialog` でコマンドを選択すると、直接送信せず下書きへ設定して入力欄を開く。
 - テーマはルートレイアウト（`DashboardThemeProvider`）から継承する。
 
@@ -22,7 +23,7 @@
 - テスト: `frontend/app/pane/[paneId]/page.test.tsx`, `frontend/app/pane/[paneId]/CommandDialog.test.tsx`
 
 ## 根拠コード
-- `frontend/app/pane/[paneId]/page.tsx:1-364`
+- `frontend/app/pane/[paneId]/page.tsx:1-459`
 
 ## 変更履歴（git log より自動生成）
 

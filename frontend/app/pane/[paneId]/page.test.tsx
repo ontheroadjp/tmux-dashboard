@@ -196,6 +196,10 @@ describe("PanePage", () => {
     await screen.findByText("plain output line");
     expect(fetchSnapshotSpy).not.toHaveBeenCalled();
 
+    expect(screen.getByRole("button", { name: "Up" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Down" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Enter" })).toBeDisabled();
+
     await user.click(screen.getByRole("button", { name: "Show input" }));
     expect(screen.getByRole("button", { name: "Send Key" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "ESC" })).toBeDisabled();
@@ -308,6 +312,64 @@ describe("PanePage", () => {
 
     await user.click(screen.getByRole("button", { name: "Show input" }));
     expect(screen.getByLabelText("keys")).toHaveValue("pwd");
+  });
+
+  it("supports always-visible Up, Down, and Enter quick-send buttons without toggling input or clearing draft", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "fetchSession").mockResolvedValue({ authenticated: true, user: "alice" });
+    vi.spyOn(api, "fetchPaneDetail").mockResolvedValue(createPaneDetail());
+    const postActionSpy = vi.spyOn(api, "postAction").mockResolvedValue({ returncode: 0 });
+
+    renderPanePage();
+    await screen.findByText("plain output line");
+
+    // Collapsed state: Up, Down, and Enter are immediately available
+    expect(screen.getByRole("button", { name: "Show input" })).toHaveAttribute("aria-expanded", "false");
+
+    await user.click(screen.getByRole("button", { name: "Up" }));
+    expect(postActionSpy).toHaveBeenLastCalledWith("send_keys", {
+      target_pane: "%1",
+      keys: ["Up"],
+    });
+    await user.click(screen.getByRole("button", { name: "Down" }));
+    expect(postActionSpy).toHaveBeenLastCalledWith("send_keys", {
+      target_pane: "%1",
+      keys: ["Down"],
+    });
+    await user.click(screen.getByRole("button", { name: "Enter" }));
+    expect(postActionSpy).toHaveBeenLastCalledWith("send_keys", {
+      target_pane: "%1",
+      keys: ["Enter"],
+    });
+
+    expect(screen.getByRole("button", { name: "Show input" })).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("button", { name: "Send Enter" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Close" })).not.toBeInTheDocument();
+
+    // Expanded state with draft: preserves expansion state and draft
+    await user.click(screen.getByRole("button", { name: "Show input" }));
+    await user.type(screen.getByLabelText("keys"), "draft text");
+
+    await user.click(screen.getByRole("button", { name: "Up" }));
+    expect(postActionSpy).toHaveBeenLastCalledWith("send_keys", {
+      target_pane: "%1",
+      keys: ["Up"],
+    });
+    await user.click(screen.getByRole("button", { name: "Down" }));
+    expect(postActionSpy).toHaveBeenLastCalledWith("send_keys", {
+      target_pane: "%1",
+      keys: ["Down"],
+    });
+    await user.click(screen.getByRole("button", { name: "Enter" }));
+    expect(postActionSpy).toHaveBeenLastCalledWith("send_keys", {
+      target_pane: "%1",
+      keys: ["Enter"],
+    });
+
+    expect(screen.getByRole("button", { name: "Hide input" })).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByLabelText("keys")).toHaveValue("draft text");
+    expect(screen.queryByRole("button", { name: "Send Enter" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Close" })).not.toBeInTheDocument();
   });
 
   it("loads session windows on demand and switches windows and panes via PaneSwitcherDrawer", async () => {

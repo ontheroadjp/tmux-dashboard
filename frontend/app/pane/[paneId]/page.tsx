@@ -20,7 +20,7 @@ import { parseTerminalColors, terminalDefaults } from "../../../lib/terminal-col
 import { postAction } from "../../../lib/api";
 import { useAuthSession } from "../../../lib/useAuthSession";
 import { CommandDialog } from "./CommandDialog";
-import { PaneInputPanel } from "./PaneInputPanel";
+import { PaneInputPanel, type QuickSendKey } from "./PaneInputPanel";
 import { PaneSwitcherDrawer } from "./PaneSwitcherDrawer";
 import { usePanePolling } from "./usePanePolling";
 
@@ -217,6 +217,12 @@ export default function PanePage() {
     if (sent === null || selectedPaneRef.current !== selection) return;
 
     showSentInput({ kind: "quick", paneId: actionPaneId });
+  }
+
+  function onQuickSendKey(key: QuickSendKey) {
+    if (!actionPaneId || detail?.pane.id !== actionPaneId) return;
+
+    void runAction("send_keys", { target_pane: actionPaneId, keys: [key] });
   }
 
   function toggleInput() {
@@ -427,6 +433,7 @@ export default function PanePage() {
           onKeysFocusChange={setIsKeysFocused}
           onSendKeys={onSendKeys}
           onQuickSend={onQuickSend}
+          onQuickSendKey={onQuickSendKey}
           onClearDraft={() => updateDraft("")}
           onSendEscape={onSendEscape}
         />
