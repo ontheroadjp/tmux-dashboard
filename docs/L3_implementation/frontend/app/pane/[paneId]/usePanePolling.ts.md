@@ -27,5 +27,6 @@
 
 ## 変更履歴（git log より自動生成）
 
-- 5a894ea feat(#89): stop polling /api/snapshot on pane detail page
+- 5c81e33 feat(#90): pause dashboard polling when browser tab is hidden
+- d140769 feat(#89): stop polling /api/snapshot on pane detail page (#94)
 - f575c27 refactor(#79): split PanePage into dedicated components and hooks (#86)

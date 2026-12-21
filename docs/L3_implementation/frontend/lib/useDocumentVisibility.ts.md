@@ -22,3 +22,7 @@
 
 ## 根拠コード
 - `frontend/lib/useDocumentVisibility.ts:1-22`
+
+## 変更履歴（git log より自動生成）
+
+- 5c81e33 feat(#90): pause dashboard polling when browser tab is hidden
