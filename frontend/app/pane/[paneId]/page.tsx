@@ -10,9 +10,6 @@ import {
   CardContent,
   Chip,
   CssBaseline,
-  Dialog,
-  DialogContent,
-  DialogTitle,
   Divider,
   Drawer,
   FormControl,
@@ -23,8 +20,6 @@ import {
   MenuItem,
   Select,
   Stack,
-  Tab,
-  Tabs,
   TextField,
   ThemeProvider,
   Typography,
@@ -39,6 +34,7 @@ import { parseTerminalColors, terminalDefaults } from "../../../lib/terminal-col
 import { fetchPaneDetail, fetchSession, fetchSnapshot, postAction, type PaneDetail } from "../../../lib/api";
 import { dashboardTheme } from "../../../lib/theme";
 import { titleIcon } from "../../../lib/titleIcon";
+import { CommandDialog } from "./CommandDialog";
 
 const POLL_MS = 3000;
 const OUTPUT_BUTTON_SIZE = 44;
@@ -78,26 +74,6 @@ type PendingInput =
   | { kind: "send"; paneId: string; afterLoad: number; draftRevision: number }
   | { kind: "quick"; paneId: string };
 
-type CommandCategoryId = "ai" | "zsh";
-type CommandCategory = {
-  id: CommandCategoryId;
-  label: string;
-  commands: readonly string[];
-};
-
-const COMMAND_CATEGORIES: readonly CommandCategory[] = [
-  {
-    id: "ai",
-    label: "AIエージェント",
-    commands: ["/clear", "/compact", "/exit", "/btw", "/help", "/status", "/model", "/new", "/resume"],
-  },
-  {
-    id: "zsh",
-    label: "zsh",
-    commands: ["ls", "cd", "pwd"],
-  },
-];
-
 export default function PanePage() {
   const params = useParams<{ paneId: string }>();
   const router = useRouter();
@@ -112,7 +88,6 @@ export default function PanePage() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sidebarWindowId, setSidebarWindowId] = useState("");
   const [commandDialogOpen, setCommandDialogOpen] = useState(false);
-  const [commandTab, setCommandTab] = useState<CommandCategoryId>("ai");
   const [allowedActions, setAllowedActions] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -379,7 +354,6 @@ export default function PanePage() {
     () => [...(selectedSidebarWindow?.panes ?? [])].sort((a, b) => a.index - b.index),
     [selectedSidebarWindow]
   );
-  const activeCommandCategory = COMMAND_CATEGORIES.find((category) => category.id === commandTab) ?? COMMAND_CATEGORIES[0];
 
   function toggleInput() {
     if (inputExpanded) {
@@ -420,7 +394,6 @@ export default function PanePage() {
   }
 
   function handleCommandQuickSend(command: string) {
-    closeCommandDialog();
     void onQuickSend(command);
   }
 
@@ -788,55 +761,12 @@ export default function PanePage() {
           </Box>
         </Drawer>
 
-        <Dialog
+        <CommandDialog
           open={commandDialogOpen}
           onClose={closeCommandDialog}
-          fullWidth
-          maxWidth="xs"
-          aria-labelledby="pane-command-dialog-title"
-          slotProps={{
-            paper: {
-              id: "pane-command-dialog",
-            },
-          }}
-        >
-          <DialogTitle
-            id="pane-command-dialog-title"
-            sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", py: 1.5, px: 2 }}
-          >
-            コマンド
-            <IconButton aria-label="Close commands" onClick={closeCommandDialog} size="small">
-              <CloseIcon />
-            </IconButton>
-          </DialogTitle>
-          <Tabs
-            value={commandTab}
-            onChange={(_, value: CommandCategoryId) => setCommandTab(value)}
-            variant="fullWidth"
-            sx={{ borderBottom: 1, borderColor: "divider" }}
-          >
-            {COMMAND_CATEGORIES.map((category) => (
-              <Tab key={category.id} value={category.id} label={category.label} />
-            ))}
-          </Tabs>
-          <DialogContent sx={{ p: 2 }}>
-            <Box sx={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 1 }}>
-              {activeCommandCategory.commands.map((command) => (
-                <Button
-                  key={command}
-                  variant="outlined"
-                  size="medium"
-                  disabled={!allowed.has("send_keys") || busy}
-                  onClick={() => handleCommandQuickSend(command)}
-                  sx={{ minWidth: 0, px: 1, fontFamily: "monospace" }}
-                  fullWidth
-                >
-                  {command}
-                </Button>
-              ))}
-            </Box>
-          </DialogContent>
-        </Dialog>
+          onQuickSend={handleCommandQuickSend}
+          sendDisabled={!allowed.has("send_keys") || busy}
+        />
       </Box>
     </ThemeProvider>
   );
