@@ -3,12 +3,13 @@ from __future__ import annotations
 import re
 import shutil
 import subprocess
-from typing import Any, Dict, List
+from typing import Any, Dict, Iterable, List
 
 from .alacritty_palette import load_alacritty_palette
 from .config import alacritty_config_path, pane_output_color_mode
 
 COMMAND_TIMEOUT_SEC = 5
+PS_OUTPUT_FORMAT = "pid=,ppid=,user=,etime=,command="
 SENSITIVE_PATTERNS = [
     re.compile(r"(?i)(authorization\s*:\s*bearer)\s+([^\s]+)"),
     re.compile(r"(?i)(password|passwd|pwd)\s*([=:])\s*([^\s]+)"),
@@ -37,25 +38,63 @@ def _run_command(args: List[str]) -> str:
     return completed.stdout.strip()
 
 
-def _ps_details(pid: str) -> Dict[str, str]:
-    if not pid or pid == "0":
-        return {}
+def _normalize_pid(raw_pid: str) -> str | None:
+    pid = raw_pid.strip()
+    if not pid or not pid.isascii() or not pid.isdigit():
+        return None
+    pid_int = int(pid)
+    if pid_int <= 0:
+        return None
+    return str(pid_int)
 
-    out = _run_command(["ps", "-p", pid, "-o", "pid=,ppid=,user=,etime=,command="])
-    if not out:
-        return {}
 
-    parts = out.split(None, 4)
+def _parse_ps_line(line: str) -> tuple[str, Dict[str, str]] | None:
+    parts = line.split(None, 4)
     if len(parts) < 5:
-        return {}
-
-    return {
-        "pid": parts[0],
+        return None
+    pid = parts[0]
+    return pid, {
+        "pid": pid,
         "ppid": parts[1],
         "user": parts[2],
         "elapsed": parts[3],
         "command": _mask_sensitive_text(parts[4]),
     }
+
+
+def _ps_details_map(pids: Iterable[str]) -> Dict[str, Dict[str, str]]:
+    valid_pids: List[str] = []
+    seen: set[str] = set()
+    for raw_pid in pids:
+        normalized = _normalize_pid(raw_pid)
+        if normalized is None or normalized in seen:
+            continue
+        seen.add(normalized)
+        valid_pids.append(normalized)
+
+    if not valid_pids:
+        return {}
+
+    out = _run_command(["ps", "-p", ",".join(valid_pids), "-o", PS_OUTPUT_FORMAT])
+    if not out:
+        return {}
+
+    details_by_pid: Dict[str, Dict[str, str]] = {}
+    for line in out.splitlines():
+        parsed = _parse_ps_line(line)
+        if parsed is None:
+            continue
+        pid, details = parsed
+        details_by_pid[pid] = details
+    return details_by_pid
+
+
+def _ps_details(pid: str) -> Dict[str, str]:
+    normalized = _normalize_pid(pid)
+    if normalized is None:
+        return {}
+    details = _ps_details_map([normalized]).get(normalized)
+    return dict(details) if details is not None else {}
 
 
 def collect_tmux_state() -> Dict[str, object]:
@@ -129,13 +168,17 @@ def collect_tmux_state() -> Dict[str, object]:
         if session_name in sessions:
             sessions[session_name]["windows"].append(window)
 
+    pending_panes: List[tuple[Dict[str, object], str]] = []
     for line in panes_raw.splitlines():
         parts = line.split("\t")
         if len(parts) != 9:
             continue
 
         _, window_id, pane_id, pane_index, pane_active, pane_pid, current_cmd, current_path, pane_title = parts
-        pane = {
+        window = windows.get(window_id)
+        if not window:
+            continue
+        pane: Dict[str, object] = {
             "id": pane_id,
             "index": int(pane_index),
             "active": pane_active == "1",
@@ -143,11 +186,19 @@ def collect_tmux_state() -> Dict[str, object]:
             "current_command": current_cmd,
             "current_path": current_path,
             "title": pane_title,
-            "process": _ps_details(pane_pid),
+            "process": {},
         }
-        window = windows.get(window_id)
-        if window:
-            window["panes"].append(pane)
+        window["panes"].append(pane)
+        pending_panes.append((pane, pane_pid))
+
+    ps_by_pid = _ps_details_map(pane_pid for _, pane_pid in pending_panes)
+    for pane, pane_pid in pending_panes:
+        normalized_pid = _normalize_pid(pane_pid)
+        if normalized_pid is None:
+            continue
+        details = ps_by_pid.get(normalized_pid)
+        if details is not None:
+            pane["process"] = dict(details)
 
     return {
         "available": True,

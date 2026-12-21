@@ -1,4 +1,9 @@
-from tmux_dashboard.collectors import _mask_sensitive_text, collect_pane_detail, collect_session_windows
+from tmux_dashboard.collectors import (
+    _mask_sensitive_text,
+    collect_pane_detail,
+    collect_session_windows,
+    collect_tmux_state,
+)
 
 
 def test_mask_sensitive_text_redacts_secret_like_values():
@@ -196,3 +201,97 @@ def test_collect_session_windows_returns_none_when_missing_or_blank(monkeypatch)
     assert collect_session_windows("") is None
     assert collect_session_windows("   ") is None
     assert collect_session_windows("missing") is None
+
+
+def test_collect_tmux_state_batches_ps_lookup_into_single_call(monkeypatch):
+    commands = []
+
+    monkeypatch.setattr("tmux_dashboard.collectors.shutil.which", lambda _name: "/usr/bin/tmux")
+
+    def fake_run(args):
+        commands.append(args)
+        if args[:2] == ["tmux", "list-sessions"]:
+            return "$1\tdev\t1\t1"
+        if args[:2] == ["tmux", "list-windows"]:
+            return "dev\t@1\t0\tmain\t1\t5"
+        if args[:2] == ["tmux", "list-panes"]:
+            return "\n".join(
+                [
+                    "dev\t@1\t%1\t0\t1\t101\tpython\t/work\tapi",
+                    "dev\t@1\t%2\t1\t0\t202\tzsh\t/work\tshell",
+                    "dev\t@1\t%3\t2\t0\t101\tpython\t/work\tdup-pid",
+                    "dev\t@1\t%4\t3\t0\t0\t\t/work\tzero-pid",
+                    "dev\t@1\t%5\t4\t0\t\t\t/work\tempty-pid",
+                    "dev\t@1\t%6\t5\t0\t999\tdefunct\t/work\texited-pid",
+                ]
+            )
+        if args[0] == "ps":
+            return "\n".join(
+                [
+                    "  101    10 alice 01:23 python app.py token=secret123",
+                    "  202    10 bob   00:05 -zsh",
+                ]
+            )
+        return ""
+
+    monkeypatch.setattr("tmux_dashboard.collectors._run_command", fake_run)
+
+    state = collect_tmux_state()
+    assert state["available"] is True
+    assert state["running"] is True
+
+    ps_calls = [cmd for cmd in commands if cmd[0] == "ps"]
+    assert len(ps_calls) == 1
+    assert ps_calls[0] == ["ps", "-p", "101,202,999", "-o", "pid=,ppid=,user=,etime=,command="]
+
+    panes = state["sessions"][0]["windows"][0]["panes"]
+    assert len(panes) == 6
+    assert panes[0]["process"] == {
+        "pid": "101",
+        "ppid": "10",
+        "user": "alice",
+        "elapsed": "01:23",
+        "command": "python app.py token=[REDACTED]",
+    }
+    assert panes[1]["process"] == {
+        "pid": "202",
+        "ppid": "10",
+        "user": "bob",
+        "elapsed": "00:05",
+        "command": "-zsh",
+    }
+    assert panes[2]["process"] == panes[0]["process"]
+    assert panes[2]["process"] is not panes[0]["process"]
+    assert panes[3]["process"] == {}
+    assert panes[4]["process"] == {}
+    assert panes[5]["process"] == {}
+
+
+def test_collect_tmux_state_skips_ps_when_no_valid_pids(monkeypatch):
+    commands = []
+
+    monkeypatch.setattr("tmux_dashboard.collectors.shutil.which", lambda _name: "/usr/bin/tmux")
+
+    def fake_run(args):
+        commands.append(args)
+        if args[:2] == ["tmux", "list-sessions"]:
+            return "$1\tdev\t1\t1"
+        if args[:2] == ["tmux", "list-windows"]:
+            return "dev\t@1\t0\tmain\t1\t2"
+        if args[:2] == ["tmux", "list-panes"]:
+            return "\n".join(
+                [
+                    "dev\t@1\t%1\t0\t1\t0\tzsh\t/work\tzero",
+                    "dev\t@1\t%2\t1\t0\t\tzsh\t/work\tempty",
+                    "dev\t@1\t%3\t2\t0\tnot-a-pid\tzsh\t/work\tinvalid",
+                ]
+            )
+        return ""
+
+    monkeypatch.setattr("tmux_dashboard.collectors._run_command", fake_run)
+
+    state = collect_tmux_state()
+    assert state["running"] is True
+    assert all(cmd[0] != "ps" for cmd in commands)
+    panes = state["sessions"][0]["windows"][0]["panes"]
+    assert [pane["process"] for pane in panes] == [{}, {}, {}]
