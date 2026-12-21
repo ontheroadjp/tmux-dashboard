@@ -9,7 +9,6 @@ import {
   Card,
   CardContent,
   Chip,
-  CssBaseline,
   Divider,
   Drawer,
   FormControl,
@@ -21,7 +20,6 @@ import {
   Select,
   Stack,
   TextField,
-  ThemeProvider,
   Typography,
 } from "@mui/material";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
@@ -31,8 +29,8 @@ import MenuIcon from "@mui/icons-material/Menu";
 import TerminalIcon from "@mui/icons-material/Terminal";
 import VerticalAlignBottomIcon from "@mui/icons-material/VerticalAlignBottom";
 import { parseTerminalColors, terminalDefaults } from "../../../lib/terminal-colors";
-import { fetchPaneDetail, fetchSession, fetchSnapshot, postAction, type PaneDetail } from "../../../lib/api";
-import { dashboardTheme } from "../../../lib/theme";
+import { fetchPaneDetail, fetchSnapshot, postAction, type PaneDetail } from "../../../lib/api";
+import { useAuthSession } from "../../../lib/useAuthSession";
 import { titleIcon } from "../../../lib/titleIcon";
 import { CommandDialog } from "./CommandDialog";
 
@@ -79,8 +77,7 @@ export default function PanePage() {
   const router = useRouter();
   const paneIdParam = decodeURIComponent(params.paneId ?? "");
 
-  const [authReady, setAuthReady] = useState(false);
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const { authReady, isAuthenticated, markUnauthorized } = useAuthSession();
   const [detail, setDetail] = useState<PaneDetail | null>(null);
   const [loadedSelection, setLoadedSelection] = useState<PaneSelection | null>(null);
   const [sessionWindows, setSessionWindows] = useState<WindowTab[]>([]);
@@ -172,28 +169,16 @@ export default function PanePage() {
 
       const message = e instanceof Error ? e.message : "failed to load pane";
       if (message === "unauthorized") {
-        setIsAuthenticated(false);
+        markUnauthorized();
         return;
       }
       setError(message);
     }
-  }, [selectPane]);
+  }, [markUnauthorized, selectPane]);
 
   useEffect(() => {
     selectPane(paneIdParam);
   }, [paneIdParam, selectPane]);
-
-  useEffect(() => {
-    async function checkSession() {
-      try {
-        const session = await fetchSession();
-        setIsAuthenticated(session.authenticated);
-      } finally {
-        setAuthReady(true);
-      }
-    }
-    checkSession();
-  }, []);
 
   useEffect(() => {
     if (!isAuthenticated) {
@@ -266,7 +251,7 @@ export default function PanePage() {
     } catch (e) {
       const message = e instanceof Error ? e.message : "action failed";
       if (message === "unauthorized") {
-        setIsAuthenticated(false);
+        markUnauthorized();
         return null;
       }
       setError(message);
@@ -400,40 +385,32 @@ export default function PanePage() {
 
   if (!authReady) {
     return (
-      <ThemeProvider theme={dashboardTheme}>
-        <CssBaseline />
-        <Box sx={{ minHeight: "100vh", display: "grid", placeItems: "center", background: "linear-gradient(180deg, #EDF5FF 0%, #F7F9FC 65%)" }}>
-          <Typography>loading...</Typography>
-        </Box>
-      </ThemeProvider>
+      <Box sx={{ minHeight: "100vh", display: "grid", placeItems: "center", background: "linear-gradient(180deg, #EDF5FF 0%, #F7F9FC 65%)" }}>
+        <Typography>loading...</Typography>
+      </Box>
     );
   }
 
   if (!isAuthenticated) {
     return (
-      <ThemeProvider theme={dashboardTheme}>
-        <CssBaseline />
-        <Box sx={{ minHeight: "100vh", display: "grid", placeItems: "center", background: "linear-gradient(180deg, #EDF5FF 0%, #F7F9FC 65%)", p: 2 }}>
-          <Card sx={{ width: "100%", maxWidth: 460 }}>
-            <CardContent>
-              <Typography variant="h6" sx={{ mb: 1 }}>unauthorized</Typography>
-              <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-                ログインセッションがありません。トップページでログインしてください。
-              </Typography>
-              <Button variant="contained" onClick={() => router.push("/")}>go to top</Button>
-            </CardContent>
-          </Card>
-        </Box>
-      </ThemeProvider>
+      <Box sx={{ minHeight: "100vh", display: "grid", placeItems: "center", background: "linear-gradient(180deg, #EDF5FF 0%, #F7F9FC 65%)", p: 2 }}>
+        <Card sx={{ width: "100%", maxWidth: 460 }}>
+          <CardContent>
+            <Typography variant="h6" sx={{ mb: 1 }}>unauthorized</Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+              ログインセッションがありません。トップページでログインしてください。
+            </Typography>
+            <Button variant="contained" onClick={() => router.push("/")}>go to top</Button>
+          </CardContent>
+        </Card>
+      </Box>
     );
   }
 
   return (
-    <ThemeProvider theme={dashboardTheme}>
-      <CssBaseline />
-      <Box
-        component="main"
-        sx={{
+    <Box
+      component="main"
+      sx={{
           width: "100%",
           height: "100vh",
           "@supports (height: 100dvh)": { height: "100dvh" },
@@ -768,6 +745,5 @@ export default function PanePage() {
           onSelectCommand={handleCommandSelect}
         />
       </Box>
-    </ThemeProvider>
   );
 }
