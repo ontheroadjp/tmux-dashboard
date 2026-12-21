@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, MouseEvent as ReactMouseEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { FormEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import {
   Alert,
@@ -8,22 +8,37 @@ import {
   Button,
   Card,
   CardContent,
+  Chip,
   CssBaseline,
+  Dialog,
+  DialogContent,
+  DialogTitle,
+  Divider,
+  Drawer,
+  FormControl,
   IconButton,
-  Menu,
+  InputLabel,
+  List,
+  ListItemButton,
   MenuItem,
+  Select,
   Stack,
+  Tab,
+  Tabs,
   TextField,
   ThemeProvider,
   Typography,
 } from "@mui/material";
-import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
+import CloseIcon from "@mui/icons-material/Close";
 import KeyboardIcon from "@mui/icons-material/Keyboard";
+import MenuIcon from "@mui/icons-material/Menu";
+import TerminalIcon from "@mui/icons-material/Terminal";
 import VerticalAlignBottomIcon from "@mui/icons-material/VerticalAlignBottom";
 import { parseTerminalColors, terminalDefaults } from "../../../lib/terminal-colors";
 import { fetchPaneDetail, fetchSession, fetchSnapshot, postAction, type PaneDetail } from "../../../lib/api";
 import { dashboardTheme } from "../../../lib/theme";
+import { titleIcon } from "../../../lib/titleIcon";
 
 const POLL_MS = 3000;
 const OUTPUT_BUTTON_SIZE = 44;
@@ -63,6 +78,26 @@ type PendingInput =
   | { kind: "send"; paneId: string; afterLoad: number; draftRevision: number }
   | { kind: "quick"; paneId: string };
 
+type CommandCategoryId = "ai" | "zsh";
+type CommandCategory = {
+  id: CommandCategoryId;
+  label: string;
+  commands: readonly string[];
+};
+
+const COMMAND_CATEGORIES: readonly CommandCategory[] = [
+  {
+    id: "ai",
+    label: "AIエージェント",
+    commands: ["/clear", "/compact", "/exit", "/btw", "/help", "/status", "/model", "/new", "/resume"],
+  },
+  {
+    id: "zsh",
+    label: "zsh",
+    commands: ["ls", "cd", "pwd"],
+  },
+];
+
 export default function PanePage() {
   const params = useParams<{ paneId: string }>();
   const router = useRouter();
@@ -74,7 +109,10 @@ export default function PanePage() {
   const [loadedSelection, setLoadedSelection] = useState<PaneSelection | null>(null);
   const [sessionWindows, setSessionWindows] = useState<WindowTab[]>([]);
   const [activePaneId, setActivePaneId] = useState("");
-  const [windowMenuAnchorEl, setWindowMenuAnchorEl] = useState<HTMLElement | null>(null);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [sidebarWindowId, setSidebarWindowId] = useState("");
+  const [commandDialogOpen, setCommandDialogOpen] = useState(false);
+  const [commandTab, setCommandTab] = useState<CommandCategoryId>("ai");
   const [allowedActions, setAllowedActions] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -322,14 +360,19 @@ export default function PanePage() {
   }
 
   const activeWindowId = detail?.window.id ?? "";
-  const targetWindowLabel = detail
-    ? `window #${detail.window.index} ${detail.window.name || "(no name)"}`
-    : "Window";
   const sortedWindows = useMemo(
     () => [...sessionWindows].sort((a, b) => a.index - b.index),
     [sessionWindows]
   );
-  const isWindowMenuOpen = Boolean(windowMenuAnchorEl);
+  const effectiveSidebarWindowId = sortedWindows.some((window) => window.id === sidebarWindowId)
+    ? sidebarWindowId
+    : (activeWindowId || sortedWindows[0]?.id || "");
+  const selectedSidebarWindow = sortedWindows.find((window) => window.id === effectiveSidebarWindowId) ?? null;
+  const sortedSidebarPanes = useMemo(
+    () => [...(selectedSidebarWindow?.panes ?? [])].sort((a, b) => a.index - b.index),
+    [selectedSidebarWindow]
+  );
+  const activeCommandCategory = COMMAND_CATEGORIES.find((category) => category.id === commandTab) ?? COMMAND_CATEGORIES[0];
 
   function toggleInput() {
     if (inputExpanded) {
@@ -338,27 +381,40 @@ export default function PanePage() {
     setInputExpanded(!inputExpanded);
   }
 
-  function openWindowMenu(e: ReactMouseEvent<HTMLElement>) {
-    setWindowMenuAnchorEl(e.currentTarget);
+  function openSidebar() {
+    setSidebarWindowId(activeWindowId || sortedWindows[0]?.id || "");
+    setSidebarOpen(true);
   }
 
-  function closeWindowMenu() {
-    setWindowMenuAnchorEl(null);
+  function closeSidebar() {
+    setSidebarOpen(false);
   }
 
-  function handleWindowChange(nextWindowId: string) {
-    closeWindowMenu();
-    const nextWindow = sortedWindows.find((window) => window.id === nextWindowId);
-    if (!nextWindow) {
+  function handleSidebarWindowChange(nextWindowId: string) {
+    setSidebarWindowId(nextWindowId);
+  }
+
+  function handleSidebarPaneSelect(nextPaneId: string) {
+    closeSidebar();
+    if (nextPaneId === actionPaneId) {
       return;
     }
-    const nextPane = nextWindow?.panes.find((pane) => pane.active) ?? nextWindow?.panes[0];
-    if (!nextPane) {
-      return;
-    }
-    selectPane(nextPane.id);
-    router.push(`/pane/${encodeURIComponent(nextPane.id)}`);
-    void load(nextPane.id);
+    selectPane(nextPaneId);
+    router.push(`/pane/${encodeURIComponent(nextPaneId)}`);
+    void load(nextPaneId);
+  }
+
+  function openCommandDialog() {
+    setCommandDialogOpen(true);
+  }
+
+  function closeCommandDialog() {
+    setCommandDialogOpen(false);
+  }
+
+  function handleCommandQuickSend(command: string) {
+    closeCommandDialog();
+    void onQuickSend(command);
   }
 
   if (!authReady) {
@@ -414,6 +470,7 @@ export default function PanePage() {
             sx={{
               minHeight: 0,
               p: 1.5,
+              paddingTop: `${OUTPUT_BUTTON_SIZE + 2 * OUTPUT_BUTTON_INSET}px`,
               paddingBottom: `${OUTPUT_BUTTON_SIZE + 2 * OUTPUT_BUTTON_INSET + (showFollowUp ? FOLLOW_UP_BUTTON_HEIGHT + FOLLOW_UP_BUTTON_GAP : 0)}px`,
               overflow: "auto",
               scrollBehavior: "smooth",
@@ -435,6 +492,22 @@ export default function PanePage() {
               ))
               : detail ? detail.output || "(empty)" : "loading..."}
           </Box>
+          <IconButton
+            aria-label="Open window and pane switcher"
+            aria-expanded={sidebarOpen}
+            aria-controls={sidebarOpen ? "pane-switcher-drawer" : undefined}
+            disabled={!detail}
+            onClick={openSidebar}
+            sx={{
+              ...outputButtonSx,
+              position: "absolute",
+              top: `${OUTPUT_BUTTON_INSET}px`,
+              left: `${OUTPUT_BUTTON_INSET}px`,
+              ...(sidebarOpen && { bgcolor: "#EDF5FF" }),
+            }}
+          >
+            <MenuIcon />
+          </IconButton>
           {showFollowUp && pendingInput ? (
             <Stack
               role="group"
@@ -543,33 +616,16 @@ export default function PanePage() {
           >
             <Box sx={{ px: 1.5, py: 0.5, display: "flex" }}>
               <Button
-                onClick={openWindowMenu}
-                aria-haspopup="menu"
-                aria-expanded={isWindowMenuOpen}
-                aria-controls={isWindowMenuOpen ? "pane-window-menu" : undefined}
-                endIcon={<ExpandMoreIcon sx={{ transform: "rotate(180deg)" }} />}
-                sx={{ minWidth: 0 }}
+                variant="outlined"
+                size="small"
+                startIcon={<TerminalIcon fontSize="small" />}
+                onClick={openCommandDialog}
+                aria-haspopup="dialog"
+                aria-expanded={commandDialogOpen}
+                aria-controls={commandDialogOpen ? "pane-command-dialog" : undefined}
               >
-                <Typography component="span" variant="inherit" noWrap>{targetWindowLabel}</Typography>
+                コマンド
               </Button>
-              <Menu
-                anchorEl={windowMenuAnchorEl}
-                open={isWindowMenuOpen}
-                onClose={closeWindowMenu}
-                anchorOrigin={{ vertical: "top", horizontal: "left" }}
-                transformOrigin={{ vertical: "bottom", horizontal: "left" }}
-                slotProps={{ list: { id: "pane-window-menu", "aria-label": "Switch window" } }}
-              >
-                {sortedWindows.map((window) => (
-                  <MenuItem
-                    key={window.id}
-                    selected={window.id === activeWindowId}
-                    onClick={() => handleWindowChange(window.id)}
-                  >
-                    {`#${window.index} ${window.name || "(no name)"}`}
-                  </MenuItem>
-                ))}
-              </Menu>
             </Box>
             <Box
               id="pane-input"
@@ -632,6 +688,148 @@ export default function PanePage() {
             </Box>
           </Box>
         ) : null}
+
+        <Drawer
+          anchor="left"
+          open={sidebarOpen}
+          onClose={closeSidebar}
+          slotProps={{
+            paper: {
+              id: "pane-switcher-drawer",
+              sx: {
+                width: { xs: "82vw", sm: 340 },
+                maxWidth: 380,
+                display: "flex",
+                flexDirection: "column",
+              },
+            },
+          }}
+        >
+          <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ px: 2, py: 1.5 }}>
+            <Box sx={{ minWidth: 0 }}>
+              <Typography variant="subtitle1" fontWeight={700} noWrap>
+                {detail?.session.name ?? "Session"}
+              </Typography>
+              <Typography variant="caption" color="text.secondary">
+                Window / Pane 切り替え
+              </Typography>
+            </Box>
+            <IconButton aria-label="Close sidebar" onClick={closeSidebar} size="small">
+              <CloseIcon />
+            </IconButton>
+          </Stack>
+          <Divider />
+          <Box sx={{ p: 2, overflowY: "auto", flex: 1 }}>
+            <FormControl fullWidth size="small" sx={{ mb: 2 }}>
+              <InputLabel id="pane-sidebar-window-label">Window</InputLabel>
+              <Select
+                labelId="pane-sidebar-window-label"
+                id="pane-sidebar-window-select"
+                value={effectiveSidebarWindowId}
+                label="Window"
+                onChange={(e) => handleSidebarWindowChange(String(e.target.value))}
+              >
+                {sortedWindows.map((window) => (
+                  <MenuItem key={window.id} value={window.id}>
+                    {`#${window.index} ${window.name || "(no name)"}`}
+                  </MenuItem>
+                ))}
+              </Select>
+            </FormControl>
+
+            <Typography variant="subtitle2" color="text.secondary" sx={{ mb: 1 }}>
+              Panes ({sortedSidebarPanes.length})
+            </Typography>
+            <List disablePadding sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
+              {sortedSidebarPanes.map((pane) => {
+                const isCurrent = pane.id === actionPaneId;
+                return (
+                  <ListItemButton
+                    key={pane.id}
+                    selected={isCurrent}
+                    onClick={() => handleSidebarPaneSelect(pane.id)}
+                    sx={{
+                      display: "block",
+                      p: 1.25,
+                      border: "1px solid",
+                      borderColor: isCurrent ? "primary.main" : "divider",
+                      borderRadius: 1.5,
+                      bgcolor: isCurrent ? "#EDF5FF" : "background.paper",
+                    }}
+                  >
+                    <Stack direction="row" spacing={0.75} alignItems="center" flexWrap="wrap" useFlexGap sx={{ mb: 0.5 }}>
+                      <Typography variant="body2" fontWeight={600}>
+                        pane No.{pane.index}
+                      </Typography>
+                      <Chip size="small" label={pane.id} />
+                      {isCurrent ? <Chip size="small" color="primary" label="current" /> : null}
+                      {pane.active ? <Chip size="small" color="success" variant="outlined" label="active" /> : null}
+                    </Stack>
+                    <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: "anywhere" }}>
+                      cmd: {pane.current_command}
+                    </Typography>
+                    <Stack direction="row" spacing={0.5} alignItems="center" sx={{ mt: 0.25, overflowWrap: "anywhere" }}>
+                      {titleIcon(pane.title, { active: isCurrent })}
+                      <Typography variant="body2" sx={{ overflowWrap: "anywhere" }}>
+                        {pane.title || "(no title)"}
+                      </Typography>
+                    </Stack>
+                  </ListItemButton>
+                );
+              })}
+            </List>
+          </Box>
+        </Drawer>
+
+        <Dialog
+          open={commandDialogOpen}
+          onClose={closeCommandDialog}
+          fullWidth
+          maxWidth="xs"
+          aria-labelledby="pane-command-dialog-title"
+          slotProps={{
+            paper: {
+              id: "pane-command-dialog",
+            },
+          }}
+        >
+          <DialogTitle
+            id="pane-command-dialog-title"
+            sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", py: 1.5, px: 2 }}
+          >
+            コマンド
+            <IconButton aria-label="Close commands" onClick={closeCommandDialog} size="small">
+              <CloseIcon />
+            </IconButton>
+          </DialogTitle>
+          <Tabs
+            value={commandTab}
+            onChange={(_, value: CommandCategoryId) => setCommandTab(value)}
+            variant="fullWidth"
+            sx={{ borderBottom: 1, borderColor: "divider" }}
+          >
+            {COMMAND_CATEGORIES.map((category) => (
+              <Tab key={category.id} value={category.id} label={category.label} />
+            ))}
+          </Tabs>
+          <DialogContent sx={{ p: 2 }}>
+            <Box sx={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 1 }}>
+              {activeCommandCategory.commands.map((command) => (
+                <Button
+                  key={command}
+                  variant="outlined"
+                  size="medium"
+                  disabled={!allowed.has("send_keys") || busy}
+                  onClick={() => handleCommandQuickSend(command)}
+                  sx={{ minWidth: 0, px: 1, fontFamily: "monospace" }}
+                  fullWidth
+                >
+                  {command}
+                </Button>
+              ))}
+            </Box>
+          </DialogContent>
+        </Dialog>
       </Box>
     </ThemeProvider>
   );
