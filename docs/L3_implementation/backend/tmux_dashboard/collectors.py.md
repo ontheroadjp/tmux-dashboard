@@ -25,7 +25,8 @@ tmux セッション・ウィンドウ・ペイン情報、ネットワーク状
 
 ## 変更履歴（git log より自動生成）
 
-- 17c54b6 feat(#91): batch ps lookup in collect_tmux_state
+- 2c9d4ac fix(#106): trim trailing blank lines from captured pane output
+- 315c127 feat(#91): batch ps lookup in collect_tmux_state (#96)
 - d140769 feat(#89): stop polling /api/snapshot on pane detail page (#94)
 - 08f1ef5 feat(#67): add an opt-in Alacritty pane palette (#68)
 - c1cfb70 feat(#65): preserve terminal colors in pane output (#66)
