@@ -3,6 +3,7 @@ import {
   ApiError,
   PANE_LIMIT_EXCEEDED_CODE,
   PANE_LIMIT_EXCEEDED_MESSAGE,
+  fetchDirectories,
   fetchPaneDetail,
   fetchSession,
   fetchSessionWindows,
@@ -338,5 +339,53 @@ describe("auth helpers", () => {
     await logout();
 
     expect(fetchMock).toHaveBeenCalledWith("/api/auth/logout", { method: "POST" });
+  });
+});
+
+describe("fetchDirectories", () => {
+  it("fetches directory listing with path and includeHidden query params", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      jsonResponse({
+        ok: true,
+        path: "/workspace/app",
+        parent: "/workspace",
+        directories: [{ name: ".config", path: "/workspace/app/.config" }],
+      })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await fetchDirectories("/workspace/app", { includeHidden: true });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/directories?path=%2Fworkspace%2Fapp&include_hidden=1",
+      { cache: "no-store" }
+    );
+    expect(result).toEqual({
+      path: "/workspace/app",
+      parent: "/workspace",
+      directories: [{ name: ".config", path: "/workspace/app/.config" }],
+    });
+  });
+
+  it("throws unauthorized on 401 and ApiError with code on structured error", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({ error: "unauthorized" }, 401)));
+    await expect(fetchDirectories("/")).rejects.toThrow("unauthorized");
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        jsonResponse({ ok: false, error: "permission denied", code: "PERMISSION_DENIED" }, 403)
+      )
+    );
+    let caught: unknown;
+    try {
+      await fetchDirectories("/root");
+    } catch (e) {
+      caught = e;
+    }
+    expect(caught).toBeInstanceOf(ApiError);
+    expect((caught as ApiError).status).toBe(403);
+    expect((caught as ApiError).code).toBe("PERMISSION_DENIED");
+    expect((caught as ApiError).message).toBe("permission denied");
   });
 });

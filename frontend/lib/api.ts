@@ -119,6 +119,17 @@ export type PaneDetail = {
   allowed_actions?: string[];
 };
 
+export type DirectoryEntry = {
+  name: string;
+  path: string;
+};
+
+export type DirectoryListing = {
+  path: string;
+  parent: string | null;
+  directories: DirectoryEntry[];
+};
+
 async function requestApi(
   path: string,
   init: RequestInit,
@@ -194,6 +205,51 @@ export async function fetchSessionWindows(sessionName: string): Promise<SessionW
   return {
     session: typeof json.session === "string" ? json.session : sessionName,
     windows: Array.isArray(json.windows) ? (json.windows as SessionWindow[]) : [],
+  };
+}
+
+function isDirectoryEntry(value: unknown): value is DirectoryEntry {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    typeof (value as Record<string, unknown>).name === "string" &&
+    typeof (value as Record<string, unknown>).path === "string"
+  );
+}
+
+export async function fetchDirectories(
+  path?: string,
+  options?: { includeHidden?: boolean }
+): Promise<DirectoryListing> {
+  const params = new URLSearchParams();
+  if (path !== undefined && path !== "") {
+    params.set("path", path);
+  }
+  if (options?.includeHidden) {
+    params.set("include_hidden", "1");
+  }
+  const query = params.toString();
+  const apiPath = query ? `/directories?${query}` : "/directories";
+  const { url, resp } = await requestApi(apiPath, { cache: "no-store" }, "directories");
+  const json = await parseJsonSafely<{
+    ok?: boolean;
+    path?: unknown;
+    parent?: unknown;
+    directories?: unknown;
+    error?: unknown;
+    code?: unknown;
+  }>(resp);
+
+  const detail = typeof json.error === "string" ? json.error : undefined;
+  const code = typeof json.code === "string" ? json.code : undefined;
+  assertAuthorizedAndOk(resp, url, "directories request failed", detail, code);
+
+  return {
+    path: typeof json.path === "string" ? json.path : (path ?? "/"),
+    parent: typeof json.parent === "string" ? json.parent : null,
+    directories: Array.isArray(json.directories)
+      ? json.directories.filter(isDirectoryEntry)
+      : [],
   };
 }
 

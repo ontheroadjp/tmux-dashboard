@@ -11,6 +11,7 @@ from .collectors import (
     collect_tmux_state,
 )
 from .config import load_config
+from .directories import list_directories
 from .routes import register_routes
 
 
@@ -28,6 +29,7 @@ def create_app() -> Flask:
         collect_network_state_fn=collect_network_state,
         collect_pane_detail_fn=collect_pane_detail,
         collect_session_windows_fn=collect_session_windows,
+        list_directories_fn=list_directories,
     )
     return app
 

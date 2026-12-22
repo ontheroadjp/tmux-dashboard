@@ -413,3 +413,66 @@ def test_resolve_client_ip_ignores_forwarded_headers_for_non_loopback():
         headers={"X-Forwarded-For": "198.51.100.40", "X-Real-IP": "198.51.100.41"},
     )
     assert _resolve_client_ip(req) == "203.0.113.9"
+
+
+def test_directories_requires_auth():
+    app = create_app()
+    client = app.test_client()
+
+    resp = client.get("/api/directories")
+    assert resp.status_code == 401
+    assert resp.get_json()["ok"] is False
+
+
+def test_directories_lists_subdirectories_with_auth(monkeypatch, tmp_path):
+    monkeypatch.setenv("DASHBOARD_AUTH_USER", "admin")
+    monkeypatch.setenv("DASHBOARD_AUTH_PASSWORD", "hogehoge")
+    (tmp_path / "docs").mkdir()
+    (tmp_path / ".secret").mkdir()
+    (tmp_path / "readme.md").write_text("text", encoding="utf-8")
+
+    app = create_app()
+    client = app.test_client()
+    token = _login_and_get_token(client, "admin", "hogehoge")
+
+    resp = client.get(
+        f"/api/directories?path={tmp_path}",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert resp.status_code == 200
+    assert resp.get_json() == {
+        "ok": True,
+        "path": str(tmp_path),
+        "parent": str(tmp_path.parent),
+        "directories": [{"name": "docs", "path": str(tmp_path / "docs")}],
+    }
+
+    resp_hidden = client.get(
+        f"/api/directories?path={tmp_path}&include_hidden=1",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert resp_hidden.status_code == 200
+    assert resp_hidden.get_json()["directories"] == [
+        {"name": ".secret", "path": str(tmp_path / ".secret")},
+        {"name": "docs", "path": str(tmp_path / "docs")},
+    ]
+
+
+def test_directories_returns_structured_error_for_invalid_path(monkeypatch):
+    monkeypatch.setenv("DASHBOARD_AUTH_USER", "admin")
+    monkeypatch.setenv("DASHBOARD_AUTH_PASSWORD", "hogehoge")
+
+    app = create_app()
+    client = app.test_client()
+    token = _login_and_get_token(client, "admin", "hogehoge")
+
+    resp = client.get(
+        "/api/directories?path=not-absolute",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert resp.status_code == 400
+    assert resp.get_json() == {
+        "ok": False,
+        "error": "invalid path",
+        "code": "INVALID_PATH",
+    }
