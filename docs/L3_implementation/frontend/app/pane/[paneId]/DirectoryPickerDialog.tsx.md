@@ -17,3 +17,8 @@
 
 ## 根拠コード
 - `frontend/app/pane/[paneId]/DirectoryPickerDialog.tsx:1-474`
+
+## 変更履歴（git log より自動生成）
+
+- 5a5e7f9 feat(#104): add directory bookmarks tab with localStorage persistence
+- 5b708a3 feat(#103): add directory listing API and GUI cd picker dialog (#108)

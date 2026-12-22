@@ -20,3 +20,7 @@
 
 ## 根拠コード
 - `frontend/lib/directory-bookmarks.ts:1-129`
+
+## 変更履歴（git log より自動生成）
+
+- 5a5e7f9 feat(#104): add directory bookmarks tab with localStorage persistence
