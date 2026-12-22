@@ -8,10 +8,7 @@
 - pane PID の process 情報と直近出力を表示
 - listening server、SSH connection、SSH tunnel 候補を表示
 - キー送信、pane/window 選択・削除、session 切替、window 作成、pane 分割、専用セッション `tmux-dashboard` への新規ペイン作成
-- `DASHBOARD_ALLOWED_ACTIONS`
-- `DASHBOARD_SESSION_WIDTH`（専用セッション `tmux-dashboard` の初期幅。既定 `70`）
-- `DASHBOARD_SESSION_HEIGHT`（専用セッション `tmux-dashboard` の初期高さ。既定 `200`）
-- `DASHBOARD_SESSION_MAX_PANES`（専用セッション `tmux-dashboard` のウィンドウあたり最大ペイン数。既定 `6`） による操作許可の制限
+- `DASHBOARD_ALLOWED_ACTIONS` による操作許可の制限
 - ID/password + Bearer token と VPS Nginx mTLS/CRL の多重防御
 - bootstrap、doctor、monitor、test、launchd 運用 script
 

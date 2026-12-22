@@ -20,9 +20,9 @@
 | `DASHBOARD_AUTH_USER/PASSWORD` | 必須 | `backend/tmux_dashboard/config.py:74-78` |
 | `DASHBOARD_AUTH_SECRET` | prod では既定で必須、dev は未指定時に process 単位で生成 | `backend/tmux_dashboard/config.py:79-89` |
 | `DASHBOARD_AUTH_TOKEN_TTL_SEC` | 既定 86400、最小 60 | `backend/tmux_dashboard/config.py:90-120` |
-| `DASHBOARD_CORS_ORIGINS` | comma-separated allowlist | `backend/tmux_dashboard/config.py:139-145` |
+| `DASHBOARD_CORS_ORIGINS` | comma-separated allowlist | `backend/tmux_dashboard/config.py:161-165` |
 | `DASHBOARD_SESSION_WIDTH/HEIGHT/MAX_PANES` | 専用セッション `tmux-dashboard` の仮想サイズと最大ペイン数（既定 70 / 200 / 6） | `backend/tmux_dashboard/config.py:21-90` |
-| login limit/window/lock | 既定 5 回 / 600 秒 / 900 秒 | `backend/tmux_dashboard/config.py:146-161` |
+| login limit/window/lock | 既定 5 回 / 600 秒 / 900 秒 | `backend/tmux_dashboard/config.py:166-193` |
 
 ### Authentication
 

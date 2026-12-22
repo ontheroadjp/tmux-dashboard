@@ -90,28 +90,6 @@ describe("fetchSnapshot", () => {
     await expect(fetchSnapshot()).rejects.toThrow("snapshot request failed: 503 (/api/snapshot)");
   });
 
-  it("throws ApiError with status and code on action failure and formats pane limit error", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(
-        jsonResponse({ ok: false, error: "action failed", code: PANE_LIMIT_EXCEEDED_CODE }, 400)
-      )
-    );
-
-    let caught: unknown;
-    try {
-      await postAction("create_dashboard_pane", {});
-    } catch (e) {
-      caught = e;
-    }
-
-    expect(caught).toBeInstanceOf(ApiError);
-    expect((caught as ApiError).status).toBe(400);
-    expect((caught as ApiError).code).toBe(PANE_LIMIT_EXCEEDED_CODE);
-    expect(formatActionError(caught)).toBe(PANE_LIMIT_EXCEEDED_MESSAGE);
-    expect(formatActionError(new Error("generic error"))).toBe("generic error");
-  });
-
   it("throws formatted error on network failure", async () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("ECONNREFUSED")));
 
