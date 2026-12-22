@@ -15,4 +15,8 @@
 - テスト: `frontend/app/pane/[paneId]/DirectoryPickerDialog.test.tsx`
 
 ## 根拠コード
-- `frontend/app/pane/[paneId]/DirectoryPickerDialog.tsx:1-294`
+- `frontend/app/pane/[paneId]/DirectoryPickerDialog.tsx:1-333`
+
+## 変更履歴（git log より自動生成）
+
+- d3aa416 feat(#103): add directory listing API and GUI cd picker dialog

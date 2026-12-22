@@ -21,4 +21,8 @@
 - テスト: `backend/tests/test_directories.py`, `backend/tests/test_app.py`
 
 ## 根拠コード
-- `backend/tmux_dashboard/directories.py:1-86`
+- `backend/tmux_dashboard/directories.py:1-88`
+
+## 変更履歴（git log より自動生成）
+
+- d3aa416 feat(#103): add directory listing API and GUI cd picker dialog

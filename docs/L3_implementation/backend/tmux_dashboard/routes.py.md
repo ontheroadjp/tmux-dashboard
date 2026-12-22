@@ -27,6 +27,7 @@ Flask アプリケーション上の全 `/api/*` エンドポイント、CORS �
 
 ## 変更履歴（git log より自動生成）
 
+- d3aa416 feat(#103): add directory listing API and GUI cd picker dialog
 - 5a894ea feat(#89): stop polling /api/snapshot on pane detail page
 - c9263c9 fix(security): prefer X-Real-IP over X-Forwarded-For for rate limit IP resolution
 - 2bb406d Revert "Merge pull request #32 from ontheroadjp/feat/cert-dashboard-phase1"

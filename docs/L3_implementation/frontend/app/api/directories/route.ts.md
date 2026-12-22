@@ -14,3 +14,7 @@
 
 ## 根拠コード
 - `frontend/app/api/directories/route.ts:1-19`
+
+## 変更履歴（git log より自動生成）
+
+- d3aa416 feat(#103): add directory listing API and GUI cd picker dialog

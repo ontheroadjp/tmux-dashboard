@@ -27,6 +27,7 @@
 
 ## 変更履歴（git log より自動生成）
 
+- d3aa416 feat(#103): add directory listing API and GUI cd picker dialog
 - 5771eff feat(#100): add create new pane feature with dedicated tmux-dashboard session
 - d140769 feat(#89): stop polling /api/snapshot on pane detail page (#94)
 - 666cea5 refactor(#77): consolidate frontend API client and route handler helpers (#84)

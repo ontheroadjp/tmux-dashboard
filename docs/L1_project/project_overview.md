@@ -29,7 +29,8 @@ tmux-dashboard は、macOS 上の tmux と関連するネットワーク状態�
 - listening TCP server、SSH process、SSH tunnel 候補を収集する。根拠: `backend/tmux_dashboard/collectors.py:157-207`
 - pane の metadata と直近 200 行の出力を取得する。根拠: `backend/tmux_dashboard/collectors.py:210-226`, `backend/tmux_dashboard/collectors.py:319-336`
 - `send_keys`、選択、削除、window 作成、pane 分割、専用セッション `tmux-dashboard` への新規ペイン作成（`create_dashboard_pane`）を実行する。根拠: `backend/tmux_dashboard/actions.py:55-266`
-- login、session 検証、snapshot、pane detail、action API を提供する。根拠: `backend/tmux_dashboard/routes.py:82-182`
+- login、session 検証、snapshot、pane detail、session windows、directory listing、action API を提供する。根拠: `backend/tmux_dashboard/routes.py:82-208`
+- ペイン詳細画面のシェルペインでは、右上 `cd` ボタンから GUI ディレクトリピッカーを開いて `send_keys` 経由で安全にディレクトリ移動できる。根拠: `frontend/app/pane/[paneId]/page.tsx:168-171`, `frontend/app/pane/[paneId]/DirectoryPickerDialog.tsx`, `frontend/lib/shell.ts`
 - Next.js が Bearer token を HttpOnly cookie に変換し、same-origin API として backend を中継する。根拠: `frontend/app/api/auth/login/route.ts:43-55`, `frontend/app/api/_shared.ts:11-20`
 - dashboard と pane detail は 3 秒 polling で状態を更新する。根拠: `frontend/app/page.tsx:35`, `frontend/app/page.tsx:77-86`, `frontend/app/pane/[paneId]/page.tsx`
 - bootstrap、診断、テスト、monitor、launchd 操作を shell script で提供する。根拠: `scripts/bootstrap.sh`, `scripts/doctor.sh`, `scripts/test.sh`, `scripts/monitor.sh`, `launchd/*.sh`

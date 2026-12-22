@@ -7,7 +7,7 @@
 - tmux session / window / pane の状態を 3 秒 polling で表示
 - pane PID の process 情報と直近出力を表示
 - listening server、SSH connection、SSH tunnel 候補を表示
-- キー送信、pane/window 選択・削除、session 切替、window 作成、pane 分割、専用セッション `tmux-dashboard` への新規ペイン作成
+- キー送信、pane/window 選択・削除、session 切替、window 作成、pane 分割、専用セッション `tmux-dashboard` への新規ペイン作成、シェルペイン向け GUI ディレクトリピッカーによる `cd` 実行
 - `DASHBOARD_ALLOWED_ACTIONS` による操作許可の制限
 - ID/password + Bearer token と VPS Nginx mTLS/CRL の多重防御
 - bootstrap、doctor、monitor、test、launchd 運用 script
@@ -223,6 +223,7 @@ Git 追跡対象の template:
 | GET | `/api/snapshot` | Bearer | tmux/network snapshot |
 | GET | `/api/panes/<pane_id>` | Bearer | pane metadata, output, and allowed actions |
 | GET | `/api/sessions/<session_name>/windows` | Bearer | lightweight tmux window/pane list for a session |
+| GET | `/api/directories` | Bearer | read-only subdirectory listing for GUI directory picker |
 | POST | `/api/actions/<action>` | Bearer | allowed tmux action |
 
 詳細: `docs/L3_implementation/api.md`

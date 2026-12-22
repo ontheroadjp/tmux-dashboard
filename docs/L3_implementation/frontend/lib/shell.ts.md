@@ -14,4 +14,8 @@
 - テスト: `frontend/lib/shell.test.ts`
 
 ## 根拠コード
-- `frontend/lib/shell.ts:1-31`
+- `frontend/lib/shell.ts:1-30`
+
+## 変更履歴（git log より自動生成）
+
+- d3aa416 feat(#103): add directory listing API and GUI cd picker dialog

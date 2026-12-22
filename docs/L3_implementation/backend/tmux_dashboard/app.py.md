@@ -17,6 +17,7 @@
 
 ## 変更履歴（git log より自動生成）
 
+- d3aa416 feat(#103): add directory listing API and GUI cd picker dialog
 - 5a894ea feat(#89): stop polling /api/snapshot on pane detail page
 - 2bb406d Revert "Merge pull request #32 from ontheroadjp/feat/cert-dashboard-phase1"
 - e552836 [/task:wip] Phase 1 complete

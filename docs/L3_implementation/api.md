@@ -16,9 +16,10 @@ browser は通常 Next.js の same-origin `/api/*` を呼び、Route Handler が
 | POST | `/api/auth/logout` | 実質不要 | `{"ok": true}` | `backend/tmux_dashboard/routes.py:124-126` |
 | GET | `/api/snapshot` | Bearer | tmux、network、allowed_actions | `backend/tmux_dashboard/routes.py:128-140` |
 | GET | `/api/panes/<pane_id>` | Bearer | session、window、pane、output、allowed_actions | `backend/tmux_dashboard/routes.py:143-153` |
-| GET | `/api/sessions/<session_name>/windows` | Bearer | session、windows（window・pane 一覧） | `backend/tmux_dashboard/routes.py:155-165` |
-| POST | `/api/actions/<action>` | Bearer | tmux action result | `backend/tmux_dashboard/routes.py:167-195` |
-| OPTIONS | `/api/actions/<action>` | 不要 | 204 | `backend/tmux_dashboard/routes.py:167-170` |
+| GET | `/api/sessions/<session_name>/windows` | Bearer | session、windows（window・pane 一覧） | `backend/tmux_dashboard/routes.py:156-166` |
+| GET | `/api/directories` | Bearer | 正規化済み path、parent（`/` では `null`）、ソート済み directories 一覧 | `backend/tmux_dashboard/routes.py:168-177` |
+| POST | `/api/actions/<action>` | Bearer | tmux action result | `backend/tmux_dashboard/routes.py:179-208` |
+| OPTIONS | `/api/actions/<action>` | 不要 | 204 | `backend/tmux_dashboard/routes.py:179-182` |
 
 ## Authentication
 
@@ -108,7 +109,27 @@ logout は backend call の成否にかかわらず cookie を削除する。bac
 
 対象セッションのみの window / pane 一覧を tmux から直接収集して返す軽量エンドポイント（network 収集・他セッション収集・ペイン毎の `ps` 実行を行わない）。session が存在しない場合は 404。Next.js Route Handler は `/api/sessions/[sessionName]/windows` で中継する。
 
-根拠: `backend/tmux_dashboard/routes.py:155-165`, `backend/tmux_dashboard/collectors.py:155-234`, `frontend/app/api/sessions/[sessionName]/windows/route.ts:1-10`
+根拠: `backend/tmux_dashboard/routes.py:156-166`, `backend/tmux_dashboard/collectors.py:155-234`, `frontend/app/api/sessions/[sessionName]/windows/route.ts:1-10`
+
+## Directories Response
+
+```json
+{
+  "ok": true,
+  "path": "/workspace/repo",
+  "parent": "/workspace",
+  "directories": [
+    {
+      "name": "backend",
+      "path": "/workspace/repo/backend"
+    }
+  ]
+}
+```
+
+クエリパラメータ `path`（省略時はホームディレクトリ、`..` を含む `/` までの親移動を正規化）と `include_hidden`（`1`/`true`/`yes` で `.` 始まりの隠しディレクトリを含める）を受け取り、通常ファイルを除外したソート済みサブディレクトリのみを返す。不正・存在しない・非ディレクトリ・権限不足・読み取り不可パスに対しては OS エラー詳細を返さず構造化エラー（`INVALID_PATH`: 400, `DIRECTORY_NOT_FOUND`: 404, `NOT_A_DIRECTORY`: 400, `PERMISSION_DENIED`: 403, `DIRECTORY_UNREADABLE`: 400）を返す。Next.js Route Handler は `/api/directories` で中継する。
+
+根拠: `backend/tmux_dashboard/routes.py:168-177`, `backend/tmux_dashboard/directories.py:1-88`, `frontend/app/api/directories/route.ts:1-19`
 
 ## Action Request
 

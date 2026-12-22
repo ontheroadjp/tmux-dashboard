@@ -2,9 +2,9 @@
 
 ## Backend Composition
 
-`create_app()` は config を読み、`AuthService` を生成し、collector/action 関数を `register_routes()` へ注入する。test ではこの境界を差し替えられる。
+`create_app()` は config を読み、`AuthService` を生成し、collector/action/directory 関数を `register_routes()` へ注入する。test ではこの境界を差し替えられる。
 
-根拠: `backend/tmux_dashboard/app.py:12-26`, `backend/tmux_dashboard/routes.py:62-71`
+根拠: `backend/tmux_dashboard/app.py:1-37`, `backend/tmux_dashboard/routes.py:59-74`
 
 ### Configuration
 
@@ -37,6 +37,7 @@ token payload は `{"sub": user}` で、itsdangerous の timed serializer が署
 - `collect_tmux_state()` は有効な全 pane PID をまとめて最大 1 回の `ps -p <pid1,pid2,...>` 呼び出しで補完し、sensitive text を `[REDACTED]` へ置換する。根拠: `backend/tmux_dashboard/collectors.py:11-97`, `backend/tmux_dashboard/collectors.py:182-201`
 - `lsof` と `ps` から listening server、SSH connection、tunnel 候補を取得する。根拠: `backend/tmux_dashboard/collectors.py:292-342`
 - pane detail は direct metadata lookup を試し、失敗時は snapshot search へ fallback する。通常の出力と、色付き表示用の ANSI 出力を直近 200 行から取得し、末尾に続く空行（空白文字・ANSI CSI シーケンスのみの行）を除去して返す。`plain` では色付き取得を省略する。`alacritty` では読み取り専用で取得した配色を追加する。根拠: `backend/tmux_dashboard/collectors.py:346-381`, `backend/tmux_dashboard/collectors.py:473-500`
+- `GET /api/directories` は `list_directories()` により認証済み利用者へ指定パスのサブディレクトリ一覧のみ（ソート済み、`include_hidden` で隠しディレクトリ切替、`/` まで上位移動可、エラーは固定コードへサニタイズ）を返す。根拠: `backend/tmux_dashboard/directories.py:1-88`, `backend/tmux_dashboard/routes.py:168-177`
 
 ### Actions
 
@@ -78,9 +79,9 @@ root layout（`frontend/app/layout.tsx`）で `DashboardThemeProvider`（`ThemeP
 
 ### Pane Detail
 
-ペイン詳細画面は 3 秒ごとに `GET /api/panes/<pane_id>` のみをポーリングし（通常ポーリングでは `GET /api/snapshot` を呼ばない）、同レスポンスの `allowed_actions` で操作権限を判定する。出力の左上に重ねた丸型ボタンで左サイドバー（`Drawer`）を開くと、最上部に `tmux-dashboard` 専用セクション（`Create New Pane` ボタンと `tmux-dashboard` ペイン一覧）を常時表示する。非 `tmux-dashboard` ペイン表示時は `GET /api/sessions/<session_name>/windows` と `GET /api/sessions/tmux-dashboard/windows` をオンデマンド並列取得し、下部セクションに現在セッションのウィンドウ・ペイン一覧を表示する（`tmux-dashboard` 未作成の 404 は空一覧扱い）。`tmux-dashboard` ペイン表示時はサイドバー開放時にオンデマンドで `GET /api/snapshot` を 1 回取得し、下部セクションに非 `tmux-dashboard` セッションの選択可能カード一覧を表示し、カード選択後はカードを非表示にしてそのセッションのウィンドウ・ペイン一覧を表示する。全幅の出力領域は独立してスクロールする。ANSI 出力がある場合は文字色と背景色を表示する。Alacritty の配色が返された場合は、その配色で既定色と ANSI 16 色を描画する。ペインを開くと出力の末尾から表示し、その後の定期更新では末尾に戻さない。出力の下端に重ねた左のボタンでダッシュボードに戻り、中央のボタンで末尾へ移動し、右のキーボードボタンで下書きを保持したまま入力欄を開閉する。スクロールと開閉は動きを減らす設定に従う。フッター上部の行には左に「コマンド」ボタン、右寄せ（既存の `3`・`OK`・`Yes` の真上）に上矢印・下矢印・エンター（`Up` / `Down` / `Enter`）のクイック送信ボタンを常時表示する。上矢印・下矢印・エンターの各ボタンは入力欄の開閉状態と下書きを保持したまま単一キーを即時送信し、フォローアップボタンは表示しない。「コマンド」ボタンからポップアップ（初期値は「AIエージェント」と「zsh」の2タブ構成）を開き、登録済みコマンドを選ぶとポップアップを閉じて入力欄へセットし入力欄を開く。ポップアップ内の編集モードからコマンドの追加・削除・並べ替えおよびタブの作成・削除が可能で、変更内容はブラウザの `localStorage` に永続化される。許可された操作は選択中のペインへ送信し、入力欄のフォーカス中およびブラウザタブの非表示中（`document.visibilityState === "hidden"`）はポーリングを停止する。タブが再表示された際は入力欄フォーカス中でなければ即座に再取得しポーリングを再開する。文字を入力して Send が成功すると入力欄を閉じて出力の末尾に移動し、出力上に Send Enter と Cancel を表示する。Send Enter は Enter を送り、Cancel は空欄の Send Key と同じ Ctrl+U を送る。空欄（空白のみを含む）のまま Send Key を送信した場合は Ctrl+U を送って入力欄を閉じ出力の末尾に移動し、Send Enter と Cancel は表示しない。クイック送信の成功後は Send Enter と Closeを表示し、出力を約3秒ごとに更新する。Close はボタンを片付ける操作で、tmux へのキー送信は行わない。
+ペイン詳細画面は 3 秒ごとに `GET /api/panes/<pane_id>` のみをポーリングし（通常ポーリングでは `GET /api/snapshot` を呼ばない）、同レスポンスの `allowed_actions` で操作権限を判定する。出力の左上に重ねた丸型ボタンで左サイドバー（`Drawer`）を開くと、最上部に `tmux-dashboard` 専用セクション（`Create New Pane` ボタンと `tmux-dashboard` ペイン一覧）を常時表示する。出力の右上（左上ボタンと対称位置）には、`send_keys` が許可されており `pane.current_command` が認識対象シェル（`zsh`/`bash`/`sh`/`fish`/`dash`/`ksh`/`tcsh`/`csh`/`ash`、先頭 `-` やパス付き表記を含む）の場合のみ丸型 `cd` ボタンを表示する。`cd` ボタンから `DirectoryPickerDialog` を `pane.current_path` 起点で開き、フォルダ一覧・親ディレクトリボタン・パンくずリスト・隠しディレクトリ表示切替チェックボックスで移動先を選んで Confirm すると、既存 `send_keys` 経由で `C-u` → `-l` による `cd -- '<single-quote-escaped-path>'` → `Enter` を即時送信してダイアログを閉じ、ペイン出力を更新する。非 `tmux-dashboard` ペイン表示時は `GET /api/sessions/<session_name>/windows` と `GET /api/sessions/tmux-dashboard/windows` をオンデマンド並列取得し、下部セクションに現在セッションのウィンドウ・ペイン一覧を表示する（`tmux-dashboard` 未作成の 404 は空一覧扱い）。`tmux-dashboard` ペイン表示時はサイドバー開放時にオンデマンドで `GET /api/snapshot` を 1 回取得し、下部セクションに非 `tmux-dashboard` セッションの選択可能カード一覧を表示し、カード選択後はカードを非表示にしてそのセッションのウィンドウ・ペイン一覧を表示する。全幅の出力領域は独立してスクロールする。ANSI 出力がある場合は文字色と背景色を表示する。Alacritty の配色が返された場合は、その配色で既定色と ANSI 16 色を描画する。ペインを開くと出力の末尾から表示し、その後の定期更新では末尾に戻さない。出力の下端に重ねた左のボタンでダッシュボードに戻り、中央のボタンで末尾へ移動し、右のキーボードボタンで下書きを保持したまま入力欄を開閉する。スクロールと開閉は動きを減らす設定に従う。フッター上部の行には左に「コマンド」ボタン、右寄せ（既存の `3`・`OK`・`Yes` の真上）に上矢印・下矢印・エンター（`Up` / `Down` / `Enter`）のクイック送信ボタンを常時表示する。上矢印・下矢印・エンターの各ボタンは入力欄の開閉状態と下書きを保持したまま単一キーを即時送信し、フォローアップボタンは表示しない。「コマンド」ボタンからポップアップ（初期値は「AIエージェント」と「zsh」の2タブ構成）を開き、登録済みコマンドを選ぶとポップアップを閉じて入力欄へセットし入力欄を開く。ポップアップ内の編集モードからコマンドの追加・削除・並べ替えおよびタブの作成・削除が可能で、変更内容はブラウザの `localStorage` に永続化される。許可された操作は選択中のペインへ送信し、入力欄のフォーカス中およびブラウザタブの非表示中（`document.visibilityState === "hidden"`）はポーリングを停止する。タブが再表示された際は入力欄フォーカス中でなければ即座に再取得しポーリングを再開する。文字を入力して Send が成功すると入力欄を閉じて出力の末尾に移動し、出力上に Send Enter と Cancel を表示する。Send Enter は Enter を送り、Cancel は空欄の Send Key と同じ Ctrl+U を送る。空欄（空白のみを含む）のまま Send Key を送信した場合は Ctrl+U を送って入力欄を閉じ出力の末尾に移動し、Send Enter と Cancel は表示しない。クイック送信の成功後は Send Enter と Closeを表示し、出力を約3秒ごとに更新する。Close はボタンを片付ける操作で、tmux へのキー送信は行わない。
 
-根拠: `frontend/app/pane/[paneId]/page.tsx`, `frontend/app/pane/[paneId]/usePanePolling.ts`, `frontend/app/pane/[paneId]/PaneSwitcherDrawer.tsx`, `frontend/app/pane/[paneId]/PaneInputPanel.tsx`, `frontend/app/pane/[paneId]/CommandDialog.tsx`, `frontend/lib/command-presets.ts`, `frontend/lib/useDocumentVisibility.ts`
+根拠: `frontend/app/pane/[paneId]/page.tsx`, `frontend/app/pane/[paneId]/usePanePolling.ts`, `frontend/app/pane/[paneId]/PaneSwitcherDrawer.tsx`, `frontend/app/pane/[paneId]/PaneInputPanel.tsx`, `frontend/app/pane/[paneId]/CommandDialog.tsx`, `frontend/app/pane/[paneId]/DirectoryPickerDialog.tsx`, `frontend/lib/command-presets.ts`, `frontend/lib/shell.ts`, `frontend/lib/useDocumentVisibility.ts`
 
 ## Runtime
 
