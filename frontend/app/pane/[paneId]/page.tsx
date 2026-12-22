@@ -18,8 +18,10 @@ import MenuIcon from "@mui/icons-material/Menu";
 import VerticalAlignBottomIcon from "@mui/icons-material/VerticalAlignBottom";
 import { parseTerminalColors, terminalDefaults } from "../../../lib/terminal-colors";
 import { formatActionError, postAction } from "../../../lib/api";
+import { buildCdCommand, isRecognizedShell } from "../../../lib/shell";
 import { useAuthSession } from "../../../lib/useAuthSession";
 import { CommandDialog } from "./CommandDialog";
+import { DirectoryPickerDialog } from "./DirectoryPickerDialog";
 import { PaneInputPanel, type QuickSendKey } from "./PaneInputPanel";
 import { PaneSwitcherDrawer } from "./PaneSwitcherDrawer";
 import { usePanePolling } from "./usePanePolling";
@@ -59,6 +61,7 @@ export default function PanePage() {
   const { authReady, isAuthenticated, markUnauthorized } = useAuthSession();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [commandDialogOpen, setCommandDialogOpen] = useState(false);
+  const [directoryDialogOpen, setDirectoryDialogOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [creatingPane, setCreatingPane] = useState(false);
   const [createPaneError, setCreatePaneError] = useState("");
@@ -72,6 +75,11 @@ export default function PanePage() {
 
   const clearPendingInput = useCallback(() => {
     setPendingInput(null);
+    setDirectoryDialogOpen(false);
+  }, []);
+
+  const handleCloseDirectoryDialog = useCallback(() => {
+    setDirectoryDialogOpen(false);
   }, []);
 
   const {
@@ -106,6 +114,9 @@ export default function PanePage() {
 
   const canSendKeys = allowed.has("send_keys") && !busy;
   const canCreatePane = allowed.has("create_dashboard_pane") && !busy;
+  const canOpenCdPicker = Boolean(detail)
+    && allowed.has("send_keys")
+    && isRecognizedShell(detail?.pane.current_command);
 
   const scrollToLatest = useCallback((behavior?: ScrollBehavior) => {
     const output = outputRef.current;
@@ -281,6 +292,34 @@ export default function PanePage() {
     setInputExpanded(true);
   }
 
+  async function handleConfirmDirectory(targetPath: string) {
+    if (!actionPaneId || !canSendKeys) return;
+
+    try {
+      setBusy(true);
+      setError("");
+      await postAction("send_keys", { target_pane: actionPaneId, keys: [CLEAR_TERMINAL_LINE] });
+      await postAction("send_keys", {
+        target_pane: actionPaneId,
+        keys: ["-l", buildCdCommand(targetPath)],
+      });
+      await postAction("send_keys", { target_pane: actionPaneId, keys: ["Enter"] });
+      setDirectoryDialogOpen(false);
+      setPendingInput(null);
+      await refreshPane(actionPaneId, true);
+    } catch (e) {
+      const message = e instanceof Error ? e.message : "action failed";
+      if (message === "unauthorized") {
+        setDirectoryDialogOpen(false);
+        markUnauthorized();
+        return;
+      }
+      setError(message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   if (!authReady) {
     return (
       <Box sx={{ minHeight: "100vh", display: "grid", placeItems: "center", background: "linear-gradient(180deg, #EDF5FF 0%, #F7F9FC 65%)" }}>
@@ -364,6 +403,27 @@ export default function PanePage() {
         >
           <MenuIcon />
         </IconButton>
+        {canOpenCdPicker ? (
+          <IconButton
+            aria-label="Open directory picker"
+            aria-expanded={directoryDialogOpen}
+            aria-controls={directoryDialogOpen ? "directory-picker-dialog" : undefined}
+            disabled={busy}
+            onClick={() => setDirectoryDialogOpen(true)}
+            sx={{
+              ...outputButtonSx,
+              position: "absolute",
+              top: `${OUTPUT_BUTTON_INSET}px`,
+              right: `${OUTPUT_BUTTON_INSET}px`,
+              fontFamily: "monospace",
+              fontSize: "0.875rem",
+              fontWeight: 700,
+              ...(directoryDialogOpen && { bgcolor: "#EDF5FF" }),
+            }}
+          >
+            cd
+          </IconButton>
+        ) : null}
         {showFollowUp && pendingInput ? (
           <Stack
             role="group"
@@ -493,6 +553,15 @@ export default function PanePage() {
         open={commandDialogOpen}
         onClose={() => setCommandDialogOpen(false)}
         onSelectCommand={handleCommandSelect}
+      />
+
+      <DirectoryPickerDialog
+        open={directoryDialogOpen}
+        initialPath={detail?.pane.current_path ?? ""}
+        busy={busy}
+        onClose={handleCloseDirectoryDialog}
+        onConfirm={handleConfirmDirectory}
+        onUnauthorized={markUnauthorized}
       />
     </Box>
   );

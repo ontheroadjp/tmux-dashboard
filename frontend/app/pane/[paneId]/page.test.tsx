@@ -724,4 +724,116 @@ describe("PanePage", () => {
     });
     expect(fetchPaneDetailSpy).toHaveBeenCalledTimes(3);
   });
+
+  it("hides cd button for non-shell processes or when send_keys is disallowed", async () => {
+    vi.spyOn(api, "fetchSession").mockResolvedValue({ authenticated: true, user: "alice" });
+    vi.spyOn(api, "fetchPaneDetail").mockResolvedValue(
+      createPaneDetail({
+        pane: {
+          id: "%1",
+          index: 0,
+          active: true,
+          pid: "100",
+          current_command: "vim",
+          current_path: "/workspace",
+          title: "page.tsx",
+          process: {},
+        },
+        allowed_actions: ["send_keys"],
+      })
+    );
+
+    const { unmount } = renderPanePage();
+    expect(await screen.findByText("plain output line")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Open directory picker" })).not.toBeInTheDocument();
+    unmount();
+
+    vi.spyOn(api, "fetchPaneDetail").mockResolvedValue(
+      createPaneDetail({
+        pane: {
+          id: "%1",
+          index: 0,
+          active: true,
+          pid: "100",
+          current_command: "zsh",
+          current_path: "/workspace",
+          title: "shell",
+          process: {},
+        },
+        allowed_actions: ["capture_pane"],
+      })
+    );
+
+    renderPanePage();
+    expect(await screen.findByText("plain output line")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Open directory picker" })).not.toBeInTheDocument();
+  });
+
+  it("opens directory picker for shell pane and sends C-u, escaped cd command, and Enter on Confirm", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "fetchSession").mockResolvedValue({ authenticated: true, user: "alice" });
+    const fetchPaneDetailSpy = vi.spyOn(api, "fetchPaneDetail").mockResolvedValue(
+      createPaneDetail({
+        pane: {
+          id: "%1",
+          index: 0,
+          active: true,
+          pid: "100",
+          current_command: "-zsh",
+          current_path: "/workspace",
+          title: "shell",
+          process: {},
+        },
+        allowed_actions: ["send_keys"],
+      })
+    );
+    const fetchDirectoriesSpy = vi.spyOn(api, "fetchDirectories").mockImplementation(async (path) => {
+      if (path === "/workspace") {
+        return {
+          path: "/workspace",
+          parent: "/",
+          directories: [{ name: "my 'app'", path: "/workspace/my 'app'" }],
+        };
+      }
+      return {
+        path: "/workspace/my 'app'",
+        parent: "/workspace",
+        directories: [],
+      };
+    });
+    const postActionSpy = vi.spyOn(api, "postAction").mockResolvedValue({ ok: true });
+
+    renderPanePage();
+
+    const cdButton = await screen.findByRole("button", { name: "Open directory picker" });
+    await user.click(cdButton);
+
+    expect(await screen.findByText("my 'app'")).toBeInTheDocument();
+    expect(fetchDirectoriesSpy).toHaveBeenCalledWith("/workspace", { includeHidden: false });
+
+    await user.click(screen.getByRole("button", { name: "my 'app'" }));
+    expect(await screen.findByText("No subdirectories")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Confirm" }));
+
+    await waitFor(() => {
+      expect(postActionSpy).toHaveBeenNthCalledWith(1, "send_keys", {
+        target_pane: "%1",
+        keys: ["C-u"],
+      });
+      expect(postActionSpy).toHaveBeenNthCalledWith(2, "send_keys", {
+        target_pane: "%1",
+        keys: ["-l", "cd -- '/workspace/my '\\''app'\\'''"],
+      });
+      expect(postActionSpy).toHaveBeenNthCalledWith(3, "send_keys", {
+        target_pane: "%1",
+        keys: ["Enter"],
+      });
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+    expect(fetchPaneDetailSpy).toHaveBeenCalledTimes(2);
+  });
 });

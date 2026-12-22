@@ -10,6 +10,7 @@ Flask アプリケーション上の全 `/api/*` エンドポイント、CORS �
 - `GET /api/snapshot`: tmux 状態・ネットワーク状態・`allowed_actions` を一括返却（トップページ用）。
 - `GET /api/panes/<pane_id>`: 指定ペインの詳細・出力に加え、インメモリの `allowed_actions`（ソート済みリスト）を同梱して返却する。未存在時は `404`。
 - `GET /api/sessions/<session_name>/windows`: 指定セッションのウィンドウ・ペイン一覧のみを軽量に返却する（ネットワーク収集や他セッション収集なし）。未存在時は `404`。
+- `GET /api/directories`: 認証必須の読み取り専用ディレクトリ一覧取得。`path` と `include_hidden` クエリを `list_directories_fn` へ渡し、正規化パス・親パス・サブディレクトリ一覧、またはサニタイズ済み構造化エラーを返却する。
 - `POST /api/actions/<action>`: `cfg.allowed_actions` に含まれるアクションのみ実行し、失敗時は内部出力を伏せたサニタイズ済み `400` レスポンスを返す。
 
 ## 重要な設計判断とその理由
@@ -18,14 +19,15 @@ Flask アプリケーション上の全 `/api/*` エンドポイント、CORS �
 
 ## 統合ポイント
 - 呼び出し元: `backend/tmux_dashboard/app.py`
-- 呼び出し先: `backend/tmux_dashboard/auth.py`, `backend/tmux_dashboard/config.py`, 注入された collector / action 関数
+- 呼び出し先: `backend/tmux_dashboard/auth.py`, `backend/tmux_dashboard/config.py`, `backend/tmux_dashboard/directories.py`, 注入された collector / action / directory 関数
 - テスト: `backend/tests/test_app.py`
 
 ## 根拠コード
-- `backend/tmux_dashboard/routes.py:58-195`
+- `backend/tmux_dashboard/routes.py:59-208`
 
 ## 変更履歴（git log より自動生成）
 
+- d3aa416 feat(#103): add directory listing API and GUI cd picker dialog
 - 5a894ea feat(#89): stop polling /api/snapshot on pane detail page
 - c9263c9 fix(security): prefer X-Real-IP over X-Forwarded-For for rate limit IP resolution
 - 2bb406d Revert "Merge pull request #32 from ontheroadjp/feat/cert-dashboard-phase1"

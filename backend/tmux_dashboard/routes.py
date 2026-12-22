@@ -7,6 +7,7 @@ from flask import Flask, jsonify, request
 
 from .auth import AuthService
 from .config import AppConfig
+from .directories import list_directories, parse_include_hidden
 
 
 def _is_loopback_ip(value: str) -> bool:
@@ -69,6 +70,7 @@ def register_routes(
     collect_network_state_fn: Callable[[], dict[str, object]],
     collect_pane_detail_fn: Callable[[str], dict[str, object] | None],
     collect_session_windows_fn: Callable[[str], dict[str, object] | None],
+    list_directories_fn: Callable[..., tuple[dict[str, object], int]] = list_directories,
 ) -> None:
     def client_ip() -> str:
         return _resolve_client_ip(request)
@@ -163,6 +165,17 @@ def register_routes(
             return jsonify({"ok": False, "error": f"session '{session_name}' not found"}), 404
 
         return jsonify({"ok": True, **data})
+
+    @app.route("/api/directories", methods=["GET"])
+    def directories():
+        user = authenticate_request()
+        if not user:
+            return jsonify({"ok": False, "error": "unauthorized"}), 401
+
+        raw_path = request.args.get("path")
+        include_hidden = parse_include_hidden(request.args.get("include_hidden"))
+        body, status = list_directories_fn(raw_path, include_hidden=include_hidden)
+        return jsonify(body), status
 
     @app.route("/api/actions/<action>", methods=["POST", "OPTIONS"])
     def actions(action: str):
