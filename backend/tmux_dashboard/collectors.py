@@ -16,6 +16,7 @@ SENSITIVE_PATTERNS = [
     re.compile(r"(?i)(token|secret|api[_-]?key)\s*([=:])\s*([^\s]+)"),
     re.compile(r"(?i)(bearer)\s+([^\s]+)"),
 ]
+ANSI_CSI_PATTERN = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
 
 
 def _mask_sensitive_text(text: str) -> str:
@@ -342,6 +343,20 @@ def collect_network_state() -> Dict[str, object]:
     }
 
 
+def _is_blank_output_line(line: str) -> bool:
+    return ANSI_CSI_PATTERN.sub("", line).strip() == ""
+
+
+def _trim_trailing_blank_lines(output: str) -> str:
+    if not output:
+        return ""
+
+    lines = output.splitlines(keepends=True)
+    while lines and _is_blank_output_line(lines[-1]):
+        lines.pop()
+    return "".join(lines)
+
+
 def _capture_pane_output(pane_id: str, lines: int = 200, *, color: bool = False) -> str:
     if not pane_id:
         return ""
@@ -362,7 +377,7 @@ def _capture_pane_output(pane_id: str, lines: int = 200, *, color: bool = False)
         return ""
     if completed.returncode != 0:
         return ""
-    return completed.stdout
+    return _trim_trailing_blank_lines(completed.stdout)
 
 
 def _collect_pane_meta(pane_id: str) -> Dict[str, Any] | None:

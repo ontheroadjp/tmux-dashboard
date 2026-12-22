@@ -1,5 +1,7 @@
 from tmux_dashboard.collectors import (
+    _capture_pane_output,
     _mask_sensitive_text,
+    _trim_trailing_blank_lines,
     collect_pane_detail,
     collect_session_windows,
     collect_tmux_state,
@@ -114,6 +116,31 @@ def test_collect_pane_detail_includes_ansi_only_when_enabled(monkeypatch):
     assert collect_pane_detail("%42") == {
         "session": {}, "window": {}, "pane": {}, "output": "hello\n",
     }
+
+
+def test_trim_trailing_blank_lines_preserves_interior_blanks_and_strips_ansi_blank_tail():
+    assert _trim_trailing_blank_lines("") == ""
+    assert _trim_trailing_blank_lines("hello") == "hello"
+    assert _trim_trailing_blank_lines("hello\n\n\n") == "hello\n"
+    assert _trim_trailing_blank_lines("line1\n\nline2\n   \n\t\n") == "line1\n\nline2\n"
+    assert _trim_trailing_blank_lines("\x1b[32mprompt$\x1b[0m\n\x1b[0m\n   \x1b[39m\n\n") == "\x1b[32mprompt$\x1b[0m\n"
+    assert _trim_trailing_blank_lines("\n\n   \n\x1b[0m\n") == ""
+
+
+def test_capture_pane_output_trims_trailing_blank_lines_for_plain_and_color(monkeypatch):
+    from subprocess import CompletedProcess
+
+    def fake_run(command, **_kwargs):
+        if "-e" in command:
+            stdout = "\x1b[32m[18:20 ~ ]$\x1b[39m\n\x1b[0m\n" + ("\n" * 50)
+        else:
+            stdout = "[18:20 ~ ]$\n\n" + ("\n" * 50)
+        return CompletedProcess(command, 0, stdout)
+
+    monkeypatch.setattr("tmux_dashboard.collectors.subprocess.run", fake_run)
+
+    assert _capture_pane_output("%70") == "[18:20 ~ ]$\n"
+    assert _capture_pane_output("%70", color=True) == "\x1b[32m[18:20 ~ ]$\x1b[39m\n"
 
 
 def test_pane_color_mode_precedence_and_legacy_fallback(monkeypatch):
