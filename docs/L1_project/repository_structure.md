@@ -49,18 +49,19 @@
 | `frontend/app/pane/[paneId]/PaneSwitcherDrawer.tsx` | ウィンドウ・ペイン切り替え用左サイドバー `Drawer` | `frontend/app/pane/[paneId]/PaneSwitcherDrawer.tsx` |
 | `frontend/app/pane/[paneId]/PaneInputPanel.tsx` | 折りたたみ式入力フッター（コマンドボタン・クイック送信・キー入力フォーム） | `frontend/app/pane/[paneId]/PaneInputPanel.tsx` |
 | `frontend/app/pane/[paneId]/CommandDialog.tsx` | コマンドポップアップ（コマンド選択・タブ/コマンド編集 UI） | `frontend/app/pane/[paneId]/CommandDialog.tsx` |
-| `frontend/app/pane/[paneId]/DirectoryPickerDialog.tsx` | シェルペイン向け GUI ディレクトリピッカーダイアログ | `frontend/app/pane/[paneId]/DirectoryPickerDialog.tsx` |
+| `frontend/app/pane/[paneId]/DirectoryPickerDialog.tsx` | シェルペイン向け 2 タブ構成（Directory List / Bookmarks）の GUI ディレクトリピッカーダイアログ | `frontend/app/pane/[paneId]/DirectoryPickerDialog.tsx` |
 | `frontend/app/api/` | backend proxy と cookie session（`/api/directories` を含む） | `frontend/app/api/_shared.ts`, `frontend/app/api/auth/login/route.ts`, `frontend/app/api/directories/route.ts` |
 | `frontend/lib/api.ts` | browser-side API client と型定義 | `frontend/lib/api.ts:1-327` |
 | `frontend/lib/shell.ts` | 認識対象シェル判定とシングルクォートエスケープ付き `cd` コマンド生成 | `frontend/lib/shell.ts:1-30` |
 | `frontend/lib/useAuthSession.ts` | トップ画面・ペイン詳細画面で共有する認証セッション状態フック | `frontend/lib/useAuthSession.ts:1-96` |
 | `frontend/lib/useDocumentVisibility.ts` | トップ画面・ペイン詳細画面で共有するブラウザタブ可視状態フック | `frontend/lib/useDocumentVisibility.ts:1-22` |
 | `frontend/lib/command-presets.ts` | コマンドプリセットの状態更新と `localStorage` 永続化 | `frontend/lib/command-presets.ts` |
+| `frontend/lib/directory-bookmarks.ts` | ディレクトリブックマークのパス正規化・状態更新と `localStorage` 永続化 | `frontend/lib/directory-bookmarks.ts` |
 | `frontend/lib/terminal-colors.ts` | ANSI SGR カラーパーサとデフォルト配色計算 | `frontend/lib/terminal-colors.ts` |
 | `frontend/lib/theme.ts` | MUI theme | `frontend/lib/theme.ts` |
 | `frontend/lib/titleIcon.tsx` | pane title に応じた icon 選択 | `frontend/lib/titleIcon.tsx` |
 | `frontend/vitest.config.ts` / `vitest.setup.ts` | Vitest・jsdom・React Testing Library テスト設定 | `frontend/vitest.config.ts`, `frontend/vitest.setup.ts` |
-| `frontend/**/*.test.{ts,tsx}` | frontend のユニットテスト・コンポーネントテスト | `frontend/lib/api.test.ts`, `frontend/lib/shell.test.ts`, `frontend/lib/useAuthSession.test.ts`, `frontend/lib/useDocumentVisibility.test.ts`, `frontend/app/api/_shared.test.ts`, `frontend/app/api/directories/route.test.ts`, `frontend/app/page.test.tsx`, `frontend/lib/terminal-colors.test.ts`, `frontend/lib/command-presets.test.ts`, `frontend/app/pane/[paneId]/CommandDialog.test.tsx`, `frontend/app/pane/[paneId]/DirectoryPickerDialog.test.tsx`, `frontend/app/pane/[paneId]/page.test.tsx` |
+| `frontend/**/*.test.{ts,tsx}` | frontend のユニットテスト・コンポーネントテスト | `frontend/lib/api.test.ts`, `frontend/lib/shell.test.ts`, `frontend/lib/useAuthSession.test.ts`, `frontend/lib/useDocumentVisibility.test.ts`, `frontend/app/api/_shared.test.ts`, `frontend/app/api/directories/route.test.ts`, `frontend/app/page.test.tsx`, `frontend/lib/terminal-colors.test.ts`, `frontend/lib/command-presets.test.ts`, `frontend/lib/directory-bookmarks.test.ts`, `frontend/app/pane/[paneId]/CommandDialog.test.tsx`, `frontend/app/pane/[paneId]/DirectoryPickerDialog.test.tsx`, `frontend/app/pane/[paneId]/page.test.tsx` |
 
 ## 追跡対象と生成物
 
