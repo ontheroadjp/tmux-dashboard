@@ -26,7 +26,8 @@
 
 ## 変更履歴（git log より自動生成）
 
-- 5a894ea feat(#89): stop polling /api/snapshot on pane detail page
+- 5771eff feat(#100): add create new pane feature with dedicated tmux-dashboard session
+- d140769 feat(#89): stop polling /api/snapshot on pane detail page (#94)
 - 666cea5 refactor(#77): consolidate frontend API client and route handler helpers (#84)
 - 08f1ef5 feat(#67): add an opt-in Alacritty pane palette (#68)
 - c1cfb70 feat(#65): preserve terminal colors in pane output (#66)
@@ -35,4 +36,3 @@
 - e502911 feat(auth): switch dashboard to backend token authentication
 - 437c98f [/task:wip] Phase 1 complete
 - 0d97855 [/task:wip] Phase 1 complete
-- 70c4827 [/task:wip] Phase 1 complete

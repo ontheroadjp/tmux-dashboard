@@ -23,3 +23,11 @@
 
 ## 根拠コード
 - `backend/tmux_dashboard/actions.py:1-266`
+
+## 変更履歴（git log より自動生成）
+
+- 5771eff feat(#100): add create new pane feature with dedicated tmux-dashboard session
+- 73317ec refactor(backend): split app wiring and action dispatch
+- b24214b fix(security): harden auth, action errors, and command handling
+- 8b74407 [/task:wip] Phase 1 complete
+- 70c4827 [/task:wip] Phase 1 complete

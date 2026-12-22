@@ -14,4 +14,5 @@
 
 ## 変更履歴（git log より自動生成）
 
-- c6eb235 refactor(#78): centralize theme provider, auth session hook, and split top page
+- 5771eff feat(#100): add create new pane feature with dedicated tmux-dashboard session
+- 196c4cd refactor(#78): centralize theme provider, auth session hook, and split top page (#85)

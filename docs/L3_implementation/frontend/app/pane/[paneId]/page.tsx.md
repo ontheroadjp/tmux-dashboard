@@ -27,7 +27,8 @@
 
 ## 変更履歴（git log より自動生成）
 
-- ac182ff feat(#97): add quick-send Up, Down, and Enter buttons to pane footer
+- 5771eff feat(#100): add create new pane feature with dedicated tmux-dashboard session
+- f46382d feat(#97): add quick-send Up, Down, and Enter buttons to pane footer (#98)
 - d140769 feat(#89): stop polling /api/snapshot on pane detail page (#94)
 - f575c27 refactor(#79): split PanePage into dedicated components and hooks (#86)
 - 196c4cd refactor(#78): centralize theme provider, auth session hook, and split top page (#85)
@@ -36,4 +37,3 @@
 - be15318 fix(#71): hide Send Enter and Cancel buttons on empty Send Key (#72)
 - fcc4a15 feat(#69): add pane sidebar switcher and quick command popup (#70)
 - a1eb5d3 fix: allow text selection in pane output on iOS
-- 08f1ef5 feat(#67): add an opt-in Alacritty pane palette (#68)

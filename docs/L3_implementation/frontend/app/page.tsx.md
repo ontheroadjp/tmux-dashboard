@@ -15,7 +15,8 @@
 
 ## 変更履歴（git log より自動生成）
 
-- 5c81e33 feat(#90): pause dashboard polling when browser tab is hidden
+- 5771eff feat(#100): add create new pane feature with dedicated tmux-dashboard session
+- d9168aa feat(#90): pause dashboard polling when browser tab is hidden (#95)
 - 196c4cd refactor(#78): centralize theme provider, auth session hook, and split top page (#85)
 - 2bb406d Revert "Merge pull request #32 from ontheroadjp/feat/cert-dashboard-phase1"
 - e552836 [/task:wip] Phase 1 complete
@@ -24,4 +25,3 @@
 - bff9e18 [/task:wip] Phase 1 complete
 - de83a1b [/task:wip] Phase 1 complete
 - 54b867a [/task:wip] Phase 1 complete
-- e502911 feat(auth): switch dashboard to backend token authentication

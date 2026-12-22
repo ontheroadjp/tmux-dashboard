@@ -7,3 +7,16 @@
 根拠コード
 
 - `backend/tmux_dashboard/config.py:10-108`
+
+## 変更履歴（git log より自動生成）
+
+- 5771eff feat(#100): add create new pane feature with dedicated tmux-dashboard session
+- 08f1ef5 feat(#67): add an opt-in Alacritty pane palette (#68)
+- c1cfb70 feat(#65): preserve terminal colors in pane output (#66)
+- 2bb406d Revert "Merge pull request #32 from ontheroadjp/feat/cert-dashboard-phase1"
+- e552836 [/task:wip] Phase 1 complete
+- b24214b fix(security): harden auth, action errors, and command handling
+- 1f0f324 Use backend/frontend env profiles for dev and prod runtime
+- 6b9314f fix(security): require explicit auth credentials and patch next
+- d0bf5fe feat(auth): auto-generate auth secret when env is missing
+- e502911 feat(auth): switch dashboard to backend token authentication

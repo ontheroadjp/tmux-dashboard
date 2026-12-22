@@ -20,8 +20,9 @@
 | `DASHBOARD_AUTH_USER/PASSWORD` | 必須 | `backend/tmux_dashboard/config.py:74-78` |
 | `DASHBOARD_AUTH_SECRET` | prod では既定で必須、dev は未指定時に process 単位で生成 | `backend/tmux_dashboard/config.py:79-89` |
 | `DASHBOARD_AUTH_TOKEN_TTL_SEC` | 既定 86400、最小 60 | `backend/tmux_dashboard/config.py:90-120` |
-| `DASHBOARD_CORS_ORIGINS` | comma-separated allowlist | `backend/tmux_dashboard/config.py:99-104` |
-| login limit/window/lock | 既定 5 回 / 600 秒 / 900 秒 | `backend/tmux_dashboard/config.py:105-120` |
+| `DASHBOARD_CORS_ORIGINS` | comma-separated allowlist | `backend/tmux_dashboard/config.py:139-145` |
+| `DASHBOARD_SESSION_WIDTH/HEIGHT/MAX_PANES` | 専用セッション `tmux-dashboard` の仮想サイズと最大ペイン数（既定 70 / 200 / 6） | `backend/tmux_dashboard/config.py:21-90` |
+| login limit/window/lock | 既定 5 回 / 600 秒 / 900 秒 | `backend/tmux_dashboard/config.py:146-161` |
 
 ### Authentication
 
@@ -41,17 +42,21 @@ token payload は `{"sub": user}` で、itsdangerous の timed serializer が署
 
 対応 action:
 
-`send_keys`, `select_pane`, `select_window`, `switch_client`, `kill_pane`, `kill_window`, `kill_session`, `new_window`, `split_window`
+`send_keys`, `select_pane`, `select_window`, `switch_client`, `kill_pane`, `kill_window`, `kill_session`, `new_window`, `split_window`, `create_dashboard_pane`
 
-根拠: `backend/tmux_dashboard/actions.py:146-156`
+根拠: `backend/tmux_dashboard/actions.py:248-259`
+
+`create_dashboard_pane` は同一 tmux サーバー上の専用セッション `tmux-dashboard` に初期ディレクトリ `~/` で新規ペインを作成する。セッション未存在時（tmux サーバー未起動を含む）は `-x 70 -y 200`（環境変数で変更可能）で detached 作成し、既存時はウィンドウ分割後に `even-vertical` レイアウトを適用する。ウィンドウ内ペイン数が上限（既定 `6`、環境変数で変更可能）以上の場合は `code: "PANE_LIMIT_EXCEEDED"` で拒否する。
+
+根拠: `backend/tmux_dashboard/actions.py:165-245`
 
 `send_keys` の `keys=["-l", text]` は tmux literal mode として option を target より前に配置する。
 
-根拠: `backend/tmux_dashboard/actions.py:48-65`
+根拠: `backend/tmux_dashboard/actions.py:55-72`
 
 subprocess timeout は 5 秒で、timeout と一般 failure を code で区別する。
 
-根拠: `backend/tmux_dashboard/actions.py:6-40`
+根拠: `backend/tmux_dashboard/actions.py:14-48`
 
 ## Frontend Composition
 
@@ -67,13 +72,13 @@ backend base URL は `BACKEND_API_BASE` を優先し、未設定時は developme
 
 ### Dashboard
 
-root layout（`frontend/app/layout.tsx`）で `DashboardThemeProvider`（`ThemeProvider` + `CssBaseline`）を 1 箇所のみマウントする。トップページとペイン詳細ページは共通フック `useAuthSession` で初期 session 確認・認証状態管理を行い、共通フック `useDocumentVisibility` でブラウザタブの可視状態（`document.visibilityState !== "hidden"`）を監視する。トップページは未認証時に `LoginCard` を表示し、認証後かつタブ可視時のみ 3 秒ごとに snapshot を更新して `TmuxPanel`（session/window/pane）と `NetworkPanel`（network state）を表示する（タブ非表示中はポーリングを停止し、再表示時に即時再取得する）。
+root layout（`frontend/app/layout.tsx`）で `DashboardThemeProvider`（`ThemeProvider` + `CssBaseline`）を 1 箇所のみマウントする。トップページとペイン詳細ページは共通フック `useAuthSession` で初期 session 確認・認証状態管理を行い、共通フック `useDocumentVisibility` でブラウザタブの可視状態（`document.visibilityState !== "hidden"`）を監視する。トップページは未認証時に `LoginCard` を表示し、認証後かつタブ可視時のみ 3 秒ごとに snapshot を更新して `TmuxPanel`（session/window/pane）と `NetworkPanel`（network state）を表示する（タブ非表示中はポーリングを停止し、再表示時に即時再取得する）。`TmuxPanel` はヘッダーに `Create New Pane` ボタンを備え、tmux サーバー未起動時でも `create_dashboard_pane` を実行して `/pane/<new_pane_id>` へ遷移でき、`PANE_LIMIT_EXCEEDED` エラー時は「これ以上新規ペインは作成できません」を表示する。
 
-根拠: `frontend/app/layout.tsx:1-30`, `frontend/app/_components/DashboardThemeProvider.tsx:1-18`, `frontend/lib/useAuthSession.ts:1-96`, `frontend/lib/useDocumentVisibility.ts:1-22`, `frontend/app/page.tsx:1-159`, `frontend/app/_components/LoginCard.tsx:1-66`, `frontend/app/_components/TmuxPanel.tsx:1-193`, `frontend/app/_components/NetworkPanel.tsx:1-49`
+根拠: `frontend/app/layout.tsx:1-30`, `frontend/app/_components/DashboardThemeProvider.tsx:1-18`, `frontend/lib/useAuthSession.ts:1-96`, `frontend/lib/useDocumentVisibility.ts:1-22`, `frontend/app/page.tsx:1-190`, `frontend/app/_components/LoginCard.tsx:1-66`, `frontend/app/_components/TmuxPanel.tsx:1-232`, `frontend/app/_components/NetworkPanel.tsx:1-49`
 
 ### Pane Detail
 
-ペイン詳細画面は 3 秒ごとに `GET /api/panes/<pane_id>` のみをポーリングし（`GET /api/snapshot` は呼ばない）、同レスポンスの `allowed_actions` で操作権限を判定する。出力の左上に重ねた丸型ボタンで左サイドバー（`Drawer`）を開いたときのみ、`GET /api/sessions/<session_name>/windows` をオンデマンド取得して同一セッション内のウィンドウ・ペイン一覧を表示し、任意のペインへ切り替えられる。全幅の出力領域は独立してスクロールする。ANSI 出力がある場合は文字色と背景色を表示する。Alacritty の配色が返された場合は、その配色で既定色と ANSI 16 色を描画する。ペインを開くと出力の末尾から表示し、その後の定期更新では末尾に戻さない。出力の下端に重ねた左のボタンでダッシュボードに戻り、中央のボタンで末尾へ移動し、右のキーボードボタンで下書きを保持したまま入力欄を開閉する。スクロールと開閉は動きを減らす設定に従う。フッター上部の行には左に「コマンド」ボタン、右寄せ（既存の `3`・`OK`・`Yes` の真上）に上矢印・下矢印・エンター（`Up` / `Down` / `Enter`）のクイック送信ボタンを常時表示する。上矢印・下矢印・エンターの各ボタンは入力欄の開閉状態と下書きを保持したまま単一キーを即時送信し、フォローアップボタンは表示しない。「コマンド」ボタンからポップアップ（初期値は「AIエージェント」と「zsh」の2タブ構成）を開き、登録済みコマンドを選ぶとポップアップを閉じて入力欄へセットし入力欄を開く。ポップアップ内の編集モードからコマンドの追加・削除・並べ替えおよびタブの作成・削除が可能で、変更内容はブラウザの `localStorage` に永続化される。許可された操作は選択中のペインへ送信し、入力欄のフォーカス中およびブラウザタブの非表示中（`document.visibilityState === "hidden"`）はポーリングを停止する。タブが再表示された際は入力欄フォーカス中でなければ即座に再取得しポーリングを再開する。文字を入力して Send が成功すると入力欄を閉じて出力の末尾に移動し、出力上に Send Enter と Cancel を表示する。Send Enter は Enter を送り、Cancel は空欄の Send Key と同じ Ctrl+U を送る。空欄（空白のみを含む）のまま Send Key を送信した場合は Ctrl+U を送って入力欄を閉じ出力の末尾に移動し、Send Enter と Cancel は表示しない。クイック送信の成功後は Send Enter と Closeを表示し、出力を約3秒ごとに更新する。Close はボタンを片付ける操作で、tmux へのキー送信は行わない。
+ペイン詳細画面は 3 秒ごとに `GET /api/panes/<pane_id>` のみをポーリングし（通常ポーリングでは `GET /api/snapshot` を呼ばない）、同レスポンスの `allowed_actions` で操作権限を判定する。出力の左上に重ねた丸型ボタンで左サイドバー（`Drawer`）を開くと、最上部に `tmux-dashboard` 専用セクション（`Create New Pane` ボタンと `tmux-dashboard` ペイン一覧）を常時表示する。非 `tmux-dashboard` ペイン表示時は `GET /api/sessions/<session_name>/windows` と `GET /api/sessions/tmux-dashboard/windows` をオンデマンド並列取得し、下部セクションに現在セッションのウィンドウ・ペイン一覧を表示する（`tmux-dashboard` 未作成の 404 は空一覧扱い）。`tmux-dashboard` ペイン表示時はサイドバー開放時にオンデマンドで `GET /api/snapshot` を 1 回取得し、下部セクションに非 `tmux-dashboard` セッションの選択可能カード一覧を表示し、カード選択後はカードを非表示にしてそのセッションのウィンドウ・ペイン一覧を表示する。全幅の出力領域は独立してスクロールする。ANSI 出力がある場合は文字色と背景色を表示する。Alacritty の配色が返された場合は、その配色で既定色と ANSI 16 色を描画する。ペインを開くと出力の末尾から表示し、その後の定期更新では末尾に戻さない。出力の下端に重ねた左のボタンでダッシュボードに戻り、中央のボタンで末尾へ移動し、右のキーボードボタンで下書きを保持したまま入力欄を開閉する。スクロールと開閉は動きを減らす設定に従う。フッター上部の行には左に「コマンド」ボタン、右寄せ（既存の `3`・`OK`・`Yes` の真上）に上矢印・下矢印・エンター（`Up` / `Down` / `Enter`）のクイック送信ボタンを常時表示する。上矢印・下矢印・エンターの各ボタンは入力欄の開閉状態と下書きを保持したまま単一キーを即時送信し、フォローアップボタンは表示しない。「コマンド」ボタンからポップアップ（初期値は「AIエージェント」と「zsh」の2タブ構成）を開き、登録済みコマンドを選ぶとポップアップを閉じて入力欄へセットし入力欄を開く。ポップアップ内の編集モードからコマンドの追加・削除・並べ替えおよびタブの作成・削除が可能で、変更内容はブラウザの `localStorage` に永続化される。許可された操作は選択中のペインへ送信し、入力欄のフォーカス中およびブラウザタブの非表示中（`document.visibilityState === "hidden"`）はポーリングを停止する。タブが再表示された際は入力欄フォーカス中でなければ即座に再取得しポーリングを再開する。文字を入力して Send が成功すると入力欄を閉じて出力の末尾に移動し、出力上に Send Enter と Cancel を表示する。Send Enter は Enter を送り、Cancel は空欄の Send Key と同じ Ctrl+U を送る。空欄（空白のみを含む）のまま Send Key を送信した場合は Ctrl+U を送って入力欄を閉じ出力の末尾に移動し、Send Enter と Cancel は表示しない。クイック送信の成功後は Send Enter と Closeを表示し、出力を約3秒ごとに更新する。Close はボタンを片付ける操作で、tmux へのキー送信は行わない。
 
 根拠: `frontend/app/pane/[paneId]/page.tsx`, `frontend/app/pane/[paneId]/usePanePolling.ts`, `frontend/app/pane/[paneId]/PaneSwitcherDrawer.tsx`, `frontend/app/pane/[paneId]/PaneInputPanel.tsx`, `frontend/app/pane/[paneId]/CommandDialog.tsx`, `frontend/lib/command-presets.ts`, `frontend/lib/useDocumentVisibility.ts`
 
