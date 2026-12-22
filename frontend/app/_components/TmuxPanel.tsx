@@ -1,17 +1,22 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Alert, Box, Card, CardContent, Chip, Paper, Stack, Tab, Tabs, Typography } from "@mui/material";
+import { Alert, Box, Button, Card, CardContent, Chip, Paper, Stack, Tab, Tabs, Typography } from "@mui/material";
+import AddIcon from "@mui/icons-material/Add";
 import HubIcon from "@mui/icons-material/Hub";
 import type { Snapshot } from "../../lib/api";
 import { titleIcon } from "../../lib/titleIcon";
 
 type TmuxPanelProps = {
   tmux: Snapshot["tmux"] | null;
+  canCreatePane: boolean;
+  creatingPane: boolean;
+  createPaneError: string;
+  onCreatePane: () => void;
   onSelectPane: (paneId: string) => void;
 };
 
-function sessionOrder(name: string): [number, string] {
+export function sessionOrder(name: string): [number, string] {
   const m = name.match(/\d+/);
   if (!m) {
     return [Number.POSITIVE_INFINITY, name];
@@ -19,21 +24,32 @@ function sessionOrder(name: string): [number, string] {
   return [Number.parseInt(m[0], 10), name];
 }
 
-export function TmuxPanel({ tmux, onSelectPane }: TmuxPanelProps) {
+export function sortSessions<T extends { name: string }>(sessions: T[]): T[] {
+  return [...sessions].sort((a, b) => {
+    const [aNum, aName] = sessionOrder(a.name);
+    const [bNum, bName] = sessionOrder(b.name);
+    if (aNum !== bNum) {
+      return aNum - bNum;
+    }
+    return aName.localeCompare(bName);
+  });
+}
+
+export function TmuxPanel({
+  tmux,
+  canCreatePane,
+  creatingPane,
+  createPaneError,
+  onCreatePane,
+  onSelectPane,
+}: TmuxPanelProps) {
   const [selectedSessionName, setSelectedSessionName] = useState("");
   const [selectedWindowId, setSelectedWindowId] = useState("");
 
-  const sortedSessions = useMemo(() => {
-    const sessions = tmux?.sessions ?? [];
-    return [...sessions].sort((a, b) => {
-      const [aNum, aName] = sessionOrder(a.name);
-      const [bNum, bName] = sessionOrder(b.name);
-      if (aNum !== bNum) {
-        return aNum - bNum;
-      }
-      return aName.localeCompare(bName);
-    });
-  }, [tmux?.sessions]);
+  const sortedSessions = useMemo(
+    () => sortSessions(tmux?.sessions ?? []),
+    [tmux?.sessions]
+  );
 
   const selectedSession = useMemo(
     () => sortedSessions.find((session) => session.name === selectedSessionName) ?? null,
@@ -87,10 +103,22 @@ export function TmuxPanel({ tmux, onSelectPane }: TmuxPanelProps) {
   return (
     <Card>
       <CardContent>
-        <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1 }}>
-          <HubIcon color="primary" />
-          <Typography variant="h6">tmux</Typography>
+        <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={1} sx={{ mb: 1 }}>
+          <Stack direction="row" alignItems="center" spacing={1}>
+            <HubIcon color="primary" />
+            <Typography variant="h6">tmux</Typography>
+          </Stack>
+          <Button
+            variant="contained"
+            size="small"
+            startIcon={<AddIcon />}
+            disabled={!tmux || tmux.available === false || !canCreatePane || creatingPane}
+            onClick={onCreatePane}
+          >
+            Create New Pane
+          </Button>
         </Stack>
+        {createPaneError ? <Alert severity="error" sx={{ mb: 1 }}>{createPaneError}</Alert> : null}
         {!tmux ? <Typography>loading...</Typography> : null}
         {tmux?.available === false ? <Alert severity="warning">tmux not available</Alert> : null}
         {tmux?.running === false ? <Alert severity="info">{tmux.error || "tmux server is not running"}</Alert> : null}

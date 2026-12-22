@@ -19,7 +19,7 @@ import {
 import TerminalIcon from "@mui/icons-material/Terminal";
 import BoltIcon from "@mui/icons-material/Bolt";
 import LogoutIcon from "@mui/icons-material/Logout";
-import { API_LABEL, fetchSnapshot, type Snapshot } from "../lib/api";
+import { API_LABEL, fetchSnapshot, formatActionError, postAction, type Snapshot } from "../lib/api";
 import { useAuthSession } from "../lib/useAuthSession";
 import { useDocumentVisibility } from "../lib/useDocumentVisibility";
 import { LoginCard } from "./_components/LoginCard";
@@ -31,6 +31,8 @@ const POLL_MS = 3000;
 export default function Page() {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [error, setError] = useState<string>("");
+  const [creatingPane, setCreatingPane] = useState(false);
+  const [createPaneError, setCreatePaneError] = useState("");
   const router = useRouter();
   const {
     authReady,
@@ -82,6 +84,31 @@ export default function Page() {
   async function onLogout() {
     await signOut();
     setSnapshot(null);
+    setCreatePaneError("");
+  }
+
+  async function onCreatePane() {
+    try {
+      setCreatingPane(true);
+      setCreatePaneError("");
+      const res = await postAction("create_dashboard_pane", {});
+      const newPaneId = typeof res.pane_id === "string" ? res.pane_id.trim() : "";
+      if (!newPaneId) {
+        setCreatePaneError("failed to create pane");
+        return;
+      }
+      router.push(`/pane/${encodeURIComponent(newPaneId)}`);
+    } catch (e) {
+      const message = e instanceof Error ? e.message : "action failed";
+      if (message === "unauthorized") {
+        markUnauthorized();
+        setSnapshot(null);
+        return;
+      }
+      setCreatePaneError(formatActionError(e));
+    } finally {
+      setCreatingPane(false);
+    }
   }
 
   if (!authReady) {
@@ -145,6 +172,10 @@ export default function Page() {
           <Box sx={{ minWidth: 0 }}>
             <TmuxPanel
               tmux={snapshot?.tmux ?? null}
+              canCreatePane={Boolean(snapshot?.allowed_actions.includes("create_dashboard_pane"))}
+              creatingPane={creatingPane}
+              createPaneError={createPaneError}
+              onCreatePane={() => void onCreatePane()}
               onSelectPane={(paneId) => router.push(`/pane/${encodeURIComponent(paneId)}`)}
             />
           </Box>

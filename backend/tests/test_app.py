@@ -173,6 +173,47 @@ def test_action_failure_response_is_sanitized(monkeypatch):
     assert "stdout" not in payload
 
 
+def test_create_dashboard_pane_action_returns_pane_id(monkeypatch):
+    monkeypatch.setattr(
+        "tmux_dashboard.app.execute_action",
+        lambda action, payload: {
+            "ok": True,
+            "pane_id": "%42",
+            "session": "tmux-dashboard",
+        },
+    )
+    app = create_app()
+    client = app.test_client()
+    token = _login_and_get_token(client)
+    headers = {"Authorization": f"Bearer {token}"}
+
+    resp = client.post("/api/actions/create_dashboard_pane", json={}, headers=headers)
+    assert resp.status_code == 200
+    assert resp.get_json() == {"ok": True, "pane_id": "%42", "session": "tmux-dashboard"}
+
+
+def test_create_dashboard_pane_action_sanitizes_limit_exceeded_error(monkeypatch):
+    monkeypatch.setattr(
+        "tmux_dashboard.app.execute_action",
+        lambda action, payload: {
+            "ok": False,
+            "code": "PANE_LIMIT_EXCEEDED",
+            "error": "pane limit exceeded",
+            "stderr": "raw-stderr",
+            "stdout": "raw-stdout",
+        },
+    )
+    app = create_app()
+    client = app.test_client()
+    token = _login_and_get_token(client)
+    headers = {"Authorization": f"Bearer {token}"}
+
+    resp = client.post("/api/actions/create_dashboard_pane", json={}, headers=headers)
+    assert resp.status_code == 400
+    payload = resp.get_json()
+    assert payload == {"ok": False, "error": "action failed", "code": "PANE_LIMIT_EXCEEDED"}
+
+
 def test_pane_detail_requires_auth():
     app = create_app()
     client = app.test_client()

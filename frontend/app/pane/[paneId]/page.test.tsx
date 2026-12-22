@@ -84,7 +84,7 @@ function createPaneDetail(overrides: Partial<api.PaneDetail> = {}): api.PaneDeta
       process: { command: "vim page.tsx" },
     },
     output: "plain output line",
-    allowed_actions: ["send_keys", "capture_pane"],
+    allowed_actions: ["send_keys", "capture_pane", "create_dashboard_pane"],
     ...overrides,
   };
 }
@@ -378,7 +378,12 @@ describe("PanePage", () => {
     const fetchSnapshotSpy = vi.spyOn(api, "fetchSnapshot");
     const fetchSessionWindowsSpy = vi
       .spyOn(api, "fetchSessionWindows")
-      .mockResolvedValue(sampleSessionWindows);
+      .mockImplementation(async (sessionName) => {
+        if (sessionName === api.DASHBOARD_SESSION_NAME) {
+          throw new api.ApiError("not found", 404);
+        }
+        return sampleSessionWindows;
+      });
     const fetchPaneDetailSpy = vi.spyOn(api, "fetchPaneDetail").mockImplementation(async (paneId) => {
       if (paneId === "%3") {
         return createPaneDetail({
@@ -407,8 +412,10 @@ describe("PanePage", () => {
     await user.click(screen.getByRole("button", { name: "Open window and pane switcher" }));
     await waitFor(() => {
       expect(fetchSessionWindowsSpy).toHaveBeenCalledWith("dev");
+      expect(fetchSessionWindowsSpy).toHaveBeenCalledWith(api.DASHBOARD_SESSION_NAME);
     });
     expect(fetchSnapshotSpy).not.toHaveBeenCalled();
+    expect(screen.getByText(api.DASHBOARD_SESSION_NAME)).toBeInTheDocument();
     expect(screen.getByText("dev")).toBeInTheDocument();
     expect(await screen.findByText("Panes (2)")).toBeInTheDocument();
     expect(screen.getByText("current")).toBeInTheDocument();
@@ -426,6 +433,181 @@ describe("PanePage", () => {
       expect(fetchPaneDetailSpy).toHaveBeenCalledWith("%3");
     });
     expect(await screen.findByText("tail log output")).toBeInTheDocument();
+  });
+
+  it("shows tmux-dashboard panes and supports Create New Pane and limit error from sidebar", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "fetchSession").mockResolvedValue({ authenticated: true, user: "alice" });
+    vi.spyOn(api, "fetchSessionWindows").mockImplementation(async (sessionName) => {
+      if (sessionName === api.DASHBOARD_SESSION_NAME) {
+        return {
+          session: api.DASHBOARD_SESSION_NAME,
+          windows: [
+            {
+              id: "@9",
+              index: 0,
+              name: "dash",
+              active: true,
+              pane_count: 1,
+              panes: [
+                {
+                  id: "%9",
+                  index: 0,
+                  active: true,
+                  pid: "900",
+                  current_command: "zsh",
+                  current_path: "/home/user",
+                  title: "dash-pane",
+                  process: {},
+                },
+              ],
+            },
+          ],
+        };
+      }
+      return sampleSessionWindows;
+    });
+    vi.spyOn(api, "fetchPaneDetail").mockImplementation(async (paneId) => {
+      if (paneId === "%10") {
+        return createPaneDetail({
+          session: { name: api.DASHBOARD_SESSION_NAME, attached: false },
+          window: { id: "@9", index: 0, name: "dash", active: true },
+          pane: {
+            id: "%10",
+            index: 1,
+            active: true,
+            pid: "901",
+            current_command: "zsh",
+            current_path: "/home/user",
+            title: "new-pane",
+            process: {},
+          },
+          output: "new dashboard pane",
+        });
+      }
+      return createPaneDetail();
+    });
+    const postActionSpy = vi
+      .spyOn(api, "postAction")
+      .mockRejectedValueOnce(new api.ApiError("action failed", 400, api.PANE_LIMIT_EXCEEDED_CODE))
+      .mockResolvedValueOnce({ ok: true, pane_id: "%10", session: api.DASHBOARD_SESSION_NAME });
+
+    renderPanePage();
+    await screen.findByText("plain output line");
+
+    await user.click(screen.getByRole("button", { name: "Open window and pane switcher" }));
+    expect(await screen.findByText("dash-pane")).toBeInTheDocument();
+
+    // Limit error shows localized message inside drawer
+    const createButton = screen.getByRole("button", { name: "Create New Pane" });
+    await user.click(createButton);
+    expect(await screen.findByRole("alert")).toHaveTextContent(api.PANE_LIMIT_EXCEEDED_MESSAGE);
+    expect(pushMock).not.toHaveBeenCalled();
+
+    // Succeeding Create New Pane navigates to new pane
+    await user.click(createButton);
+    expect(postActionSpy).toHaveBeenLastCalledWith("create_dashboard_pane", {});
+    expect(pushMock).toHaveBeenCalledWith("/pane/%2510");
+    expect(await screen.findByText("new dashboard pane")).toBeInTheDocument();
+  });
+
+  it("shows non-tmux-dashboard session cards when viewing a tmux-dashboard pane and reveals windows on selection", async () => {
+    const user = userEvent.setup();
+    mockPaneIdParam = "%259";
+    vi.spyOn(api, "fetchSession").mockResolvedValue({ authenticated: true, user: "alice" });
+    vi.spyOn(api, "fetchPaneDetail").mockResolvedValue(
+      createPaneDetail({
+        session: { name: api.DASHBOARD_SESSION_NAME, attached: false },
+        window: { id: "@9", index: 0, name: "dash", active: true },
+        pane: {
+          id: "%9",
+          index: 0,
+          active: true,
+          pid: "900",
+          current_command: "zsh",
+          current_path: "/home/user",
+          title: "dash-pane",
+          process: {},
+        },
+        output: "dashboard pane output",
+      })
+    );
+    const fetchSnapshotSpy = vi.spyOn(api, "fetchSnapshot").mockResolvedValue({
+      allowed_actions: ["send_keys", "create_dashboard_pane"],
+      tmux: {
+        available: true,
+        running: true,
+        error: "",
+        sessions: [
+          {
+            name: api.DASHBOARD_SESSION_NAME,
+            window_count: 1,
+            attached: false,
+            windows: [
+              {
+                id: "@9",
+                index: 0,
+                name: "dash",
+                active: true,
+                pane_count: 1,
+                panes: [
+                  {
+                    id: "%9",
+                    index: 0,
+                    active: true,
+                    pid: "900",
+                    current_command: "zsh",
+                    current_path: "/home/user",
+                    title: "dash-pane",
+                    process: {},
+                  },
+                ],
+              },
+            ],
+          },
+          {
+            name: "dev",
+            window_count: 2,
+            attached: true,
+            windows: sampleSessionWindows.windows,
+          },
+        ],
+      },
+      network: {
+        listening_servers: [],
+        ssh_connections: [],
+        ssh_tunnels: [],
+      },
+    });
+
+    renderPanePage();
+    await screen.findByText("dashboard pane output");
+    expect(fetchSnapshotSpy).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Open window and pane switcher" }));
+    await waitFor(() => {
+      expect(fetchSnapshotSpy).toHaveBeenCalledTimes(1);
+    });
+
+    const drawer = document.getElementById("pane-switcher-drawer");
+    expect(drawer).not.toBeNull();
+    const drawerScope = within(drawer as HTMLElement);
+
+    // Lower section initially shows selectable session cards for non-tmux-dashboard sessions
+    expect(drawerScope.getByText("Sessions")).toBeInTheDocument();
+    const devCardButton = drawerScope.getByRole("button", { name: /dev/ });
+    expect(devCardButton).toBeInTheDocument();
+
+    // Clicking session card hides session cards and displays that session's Window selector and Pane list
+    await user.click(devCardButton);
+    expect(drawerScope.queryByText("Sessions")).not.toBeInTheDocument();
+    expect(drawerScope.getByText("dev")).toBeInTheDocument();
+    expect(drawerScope.getByLabelText("Window")).toBeInTheDocument();
+    expect(drawerScope.getByText("Panes (2)")).toBeInTheDocument();
+
+    // Select a pane from that session
+    await user.click(drawerScope.getByText("cmd: vim"));
+    expect(pushMock).toHaveBeenCalledWith("/pane/%251");
   });
 
   it("returns to unauthorized view when pane detail load fails with unauthorized", async () => {

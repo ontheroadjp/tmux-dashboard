@@ -2,6 +2,29 @@ import type { TerminalPalette } from "./terminal-colors";
 
 const DEFAULT_LOGIN_EXPIRES_IN_SECONDS = 86400;
 
+export const DASHBOARD_SESSION_NAME = "tmux-dashboard";
+export const PANE_LIMIT_EXCEEDED_CODE = "PANE_LIMIT_EXCEEDED";
+export const PANE_LIMIT_EXCEEDED_MESSAGE = "これ以上新規ペインは作成できません";
+
+export class ApiError extends Error {
+  readonly status: number;
+  readonly code?: string;
+
+  constructor(message: string, status: number, code?: string) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.code = code;
+  }
+}
+
+export function formatActionError(error: unknown, fallback = "action failed"): string {
+  if (error instanceof ApiError && error.code === PANE_LIMIT_EXCEEDED_CODE) {
+    return PANE_LIMIT_EXCEEDED_MESSAGE;
+  }
+  return error instanceof Error ? error.message : fallback;
+}
+
 function resolveApiBase(): string {
   const fromEnv = process.env.NEXT_PUBLIC_API_BASE?.trim();
   if (fromEnv) {
@@ -115,7 +138,8 @@ function assertAuthorizedAndOk(
   resp: Response,
   url: string,
   failureLabel: string,
-  detail?: string
+  detail?: string,
+  code?: string
 ): void {
   if (resp.ok) {
     return;
@@ -123,7 +147,7 @@ function assertAuthorizedAndOk(
   if (resp.status === 401) {
     throw new Error("unauthorized");
   }
-  throw new Error(detail ?? `${failureLabel}: ${resp.status} (${url})`);
+  throw new ApiError(detail ?? `${failureLabel}: ${resp.status} (${url})`, resp.status, code);
 }
 
 async function parseJsonSafely<T extends Record<string, unknown>>(resp: Response): Promise<Partial<T>> {
@@ -173,7 +197,21 @@ export async function fetchSessionWindows(sessionName: string): Promise<SessionW
   };
 }
 
-export async function postAction(action: string, payload: Record<string, unknown>) {
+export type ActionResponse = {
+  ok?: boolean;
+  error?: string;
+  code?: string;
+  stderr?: string;
+  stdout?: string;
+  returncode?: number;
+  pane_id?: string;
+  session?: string;
+};
+
+export async function postAction(
+  action: string,
+  payload: Record<string, unknown>
+): Promise<Partial<ActionResponse>> {
   const { url, resp } = await requestApi(
     `/actions/${action}`,
     {
@@ -184,15 +222,11 @@ export async function postAction(action: string, payload: Record<string, unknown
     "action"
   );
 
-  const json = await parseJsonSafely<{
-    error?: string;
-    stderr?: string;
-    stdout?: string;
-    returncode?: number;
-  }>(resp);
+  const json = await parseJsonSafely<ActionResponse>(resp);
 
   const detail = json.stderr || json.error || json.stdout;
-  assertAuthorizedAndOk(resp, url, "action failed", detail);
+  const code = typeof json.code === "string" ? json.code : undefined;
+  assertAuthorizedAndOk(resp, url, "action failed", detail, code);
   return json;
 }
 

@@ -1,7 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { fetchPaneDetail, fetchSessionWindows, type PaneDetail } from "../../../lib/api";
+import {
+  ApiError,
+  DASHBOARD_SESSION_NAME,
+  fetchPaneDetail,
+  fetchSessionWindows,
+  fetchSnapshot,
+  type PaneDetail,
+  type Snapshot,
+} from "../../../lib/api";
 import { useDocumentVisibility } from "../../../lib/useDocumentVisibility";
 
 const POLL_MS = 3000;
@@ -15,6 +23,13 @@ export type WindowTab = {
   active: boolean;
   panes: PaneTab[];
 };
+export type SidebarSession = Snapshot["tmux"]["sessions"][number];
+
+function flattenSessionPanes(windows: WindowTab[]): PaneTab[] {
+  return [...windows]
+    .sort((a, b) => a.index - b.index)
+    .flatMap((window) => [...window.panes].sort((a, b) => a.index - b.index));
+}
 
 type UsePanePollingOptions = {
   paneIdParam: string;
@@ -39,6 +54,8 @@ export function usePanePolling({
     sessionName: string;
     windows: WindowTab[];
   } | null>(null);
+  const [fetchedDashboardPanes, setFetchedDashboardPanes] = useState<PaneTab[]>([]);
+  const [otherSessions, setOtherSessions] = useState<SidebarSession[]>([]);
   const [activePaneId, setActivePaneId] = useState("");
   const [allowedActions, setAllowedActions] = useState<string[]>([]);
   const [error, setError] = useState("");
@@ -70,6 +87,17 @@ export function usePanePolling({
     }
     return baseWindows;
   }, [fetchedSessionWindows, currentSessionName, detail]);
+
+  const dashboardPanes = useMemo<PaneTab[]>(() => {
+    if (
+      currentSessionName === DASHBOARD_SESSION_NAME &&
+      detail &&
+      !fetchedDashboardPanes.some((pane) => pane.id === detail.pane.id)
+    ) {
+      return [...fetchedDashboardPanes, detail.pane];
+    }
+    return fetchedDashboardPanes;
+  }, [fetchedDashboardPanes, currentSessionName, detail]);
 
   const selectPane = useCallback((paneId: string) => {
     if (selectedPaneRef.current.paneId !== paneId) {
@@ -153,10 +181,45 @@ export function usePanePolling({
 
     void (async () => {
       try {
-        const data = await fetchSessionWindows(currentSessionName);
+        if (currentSessionName === DASHBOARD_SESSION_NAME) {
+          const snapshot = await fetchSnapshot();
+          if (cancelled || requestId !== windowsLoadRef.current) return;
+
+          const sessions = snapshot.tmux.sessions;
+          const dashboardSession = sessions.find(
+            (session) => session.name === DASHBOARD_SESSION_NAME
+          );
+          const dashboardWindows: WindowTab[] = (dashboardSession?.windows ?? []).map((window) => ({
+            id: window.id,
+            index: window.index,
+            name: window.name,
+            active: window.active,
+            panes: window.panes,
+          }));
+          setFetchedSessionWindows({
+            sessionName: DASHBOARD_SESSION_NAME,
+            windows: dashboardWindows,
+          });
+          setFetchedDashboardPanes(flattenSessionPanes(dashboardWindows));
+          setOtherSessions(
+            sessions.filter((session) => session.name !== DASHBOARD_SESSION_NAME)
+          );
+          return;
+        }
+
+        const [currentData, dashboardData] = await Promise.all([
+          fetchSessionWindows(currentSessionName),
+          fetchSessionWindows(DASHBOARD_SESSION_NAME).catch((e: unknown) => {
+            // tmux-dashboard session may not exist yet when viewing another session.
+            if (e instanceof ApiError && e.status === 404) {
+              return null;
+            }
+            throw e;
+          }),
+        ]);
         if (cancelled || requestId !== windowsLoadRef.current) return;
 
-        const windows: WindowTab[] = data.windows.map((window) => ({
+        const windows: WindowTab[] = currentData.windows.map((window) => ({
           id: window.id,
           index: window.index,
           name: window.name,
@@ -164,6 +227,10 @@ export function usePanePolling({
           panes: window.panes,
         }));
         setFetchedSessionWindows({ sessionName: currentSessionName, windows });
+        setFetchedDashboardPanes(
+          dashboardData ? flattenSessionPanes(dashboardData.windows) : []
+        );
+        setOtherSessions([]);
       } catch (e) {
         if (cancelled || requestId !== windowsLoadRef.current) return;
 
@@ -185,6 +252,8 @@ export function usePanePolling({
     detail,
     loadedSelection,
     sessionWindows,
+    dashboardPanes,
+    otherSessions,
     actionPaneId,
     allowed,
     outputLoad,

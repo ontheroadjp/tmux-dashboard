@@ -17,7 +17,16 @@ DEFAULT_ACTIONS = {
     "kill_session",
     "new_window",
     "split_window",
+    "create_dashboard_pane",
 }
+
+DASHBOARD_SESSION_NAME = "tmux-dashboard"
+DEFAULT_DASHBOARD_SESSION_WIDTH = 70
+DEFAULT_DASHBOARD_SESSION_HEIGHT = 200
+DEFAULT_DASHBOARD_SESSION_MAX_PANES = 6
+MIN_DASHBOARD_SESSION_WIDTH = 20
+MIN_DASHBOARD_SESSION_HEIGHT = 10
+MIN_DASHBOARD_SESSION_MAX_PANES = 1
 
 
 @dataclass(frozen=True)
@@ -44,6 +53,41 @@ def _parse_bool(value: str, default: bool = False) -> bool:
     if not raw:
         return default
     return raw in {"1", "true", "yes", "on"}
+
+
+def _parse_int_env(env_key: str, default: int, minimum: int) -> int:
+    raw = os.getenv(env_key, "").strip()
+    if not raw:
+        return default
+    try:
+        parsed = int(raw)
+    except ValueError:
+        return default
+    return max(parsed, minimum)
+
+
+def dashboard_session_width() -> int:
+    return _parse_int_env(
+        "DASHBOARD_SESSION_WIDTH",
+        DEFAULT_DASHBOARD_SESSION_WIDTH,
+        MIN_DASHBOARD_SESSION_WIDTH,
+    )
+
+
+def dashboard_session_height() -> int:
+    return _parse_int_env(
+        "DASHBOARD_SESSION_HEIGHT",
+        DEFAULT_DASHBOARD_SESSION_HEIGHT,
+        MIN_DASHBOARD_SESSION_HEIGHT,
+    )
+
+
+def dashboard_session_max_panes() -> int:
+    return _parse_int_env(
+        "DASHBOARD_SESSION_MAX_PANES",
+        DEFAULT_DASHBOARD_SESSION_MAX_PANES,
+        MIN_DASHBOARD_SESSION_MAX_PANES,
+    )
 
 
 def pane_output_color_mode() -> Literal["plain", "standard", "alacritty"]:

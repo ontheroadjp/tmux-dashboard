@@ -14,7 +14,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 const sampleSnapshot: api.Snapshot = {
-  allowed_actions: ["send_keys", "capture_pane"],
+  allowed_actions: ["send_keys", "capture_pane", "create_dashboard_pane"],
   tmux: {
     available: true,
     running: true,
@@ -292,5 +292,71 @@ describe("Top Page", () => {
       await vi.advanceTimersByTimeAsync(0);
     });
     expect(fetchSnapshotSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("creates a new pane in tmux-dashboard and navigates to it even when tmux server is not running", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "fetchSession").mockResolvedValue({
+      authenticated: true,
+      user: "alice",
+    });
+    vi.spyOn(api, "fetchSnapshot").mockResolvedValue({
+      ...sampleSnapshot,
+      tmux: {
+        available: true,
+        running: false,
+        error: "no server running",
+        sessions: [],
+      },
+    });
+    const postActionSpy = vi
+      .spyOn(api, "postAction")
+      .mockResolvedValue({ ok: true, pane_id: "%9", session: "tmux-dashboard" });
+
+    renderPage();
+
+    expect(await screen.findByText("no server running")).toBeInTheDocument();
+    const createButton = screen.getByRole("button", { name: "Create New Pane" });
+    expect(createButton).toBeEnabled();
+
+    await user.click(createButton);
+    expect(postActionSpy).toHaveBeenCalledWith("create_dashboard_pane", {});
+    expect(pushMock).toHaveBeenCalledWith("/pane/%259");
+  });
+
+  it("displays pane limit message when Create New Pane fails with PANE_LIMIT_EXCEEDED", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "fetchSession").mockResolvedValue({
+      authenticated: true,
+      user: "alice",
+    });
+    vi.spyOn(api, "fetchSnapshot").mockResolvedValue(sampleSnapshot);
+    vi.spyOn(api, "postAction").mockRejectedValue(
+      new api.ApiError("action failed", 400, api.PANE_LIMIT_EXCEEDED_CODE)
+    );
+
+    renderPage();
+
+    const createButton = await screen.findByRole("button", { name: "Create New Pane" });
+    await user.click(createButton);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(api.PANE_LIMIT_EXCEEDED_MESSAGE);
+    expect(pushMock).not.toHaveBeenCalled();
+  });
+
+  it("disables Create New Pane when create_dashboard_pane is not in allowed_actions", async () => {
+    vi.spyOn(api, "fetchSession").mockResolvedValue({
+      authenticated: true,
+      user: "alice",
+    });
+    vi.spyOn(api, "fetchSnapshot").mockResolvedValue({
+      ...sampleSnapshot,
+      allowed_actions: ["send_keys"],
+    });
+
+    renderPage();
+
+    expect(await screen.findByText("session: work-1")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Create New Pane" })).toBeDisabled();
   });
 });
