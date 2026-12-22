@@ -78,6 +78,10 @@ export default function PanePage() {
     setDirectoryDialogOpen(false);
   }, []);
 
+  const handleCloseDirectoryDialog = useCallback(() => {
+    setDirectoryDialogOpen(false);
+  }, []);
+
   const {
     detail,
     loadedSelection,
@@ -555,7 +559,7 @@ export default function PanePage() {
         open={directoryDialogOpen}
         initialPath={detail?.pane.current_path ?? ""}
         busy={busy}
-        onClose={() => setDirectoryDialogOpen(false)}
+        onClose={handleCloseDirectoryDialog}
         onConfirm={handleConfirmDirectory}
         onUnauthorized={markUnauthorized}
       />

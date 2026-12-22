@@ -143,4 +143,67 @@ describe("DirectoryPickerDialog", () => {
       expect(onClose).toHaveBeenCalledTimes(1);
     });
   });
+
+  it("preserves navigated directory and includeHidden across parent re-renders while open", async () => {
+    const user = userEvent.setup();
+    const fetchDirectoriesSpy = vi.spyOn(api, "fetchDirectories").mockImplementation(async (path, options) => {
+      if (path === "/workspace/team/repo" && !options?.includeHidden) {
+        return {
+          path: "/workspace/team/repo",
+          parent: "/workspace/team",
+          directories: [{ name: "app", path: "/workspace/team/repo/app" }],
+        };
+      }
+      if (path === "/workspace/team/repo/app" && !options?.includeHidden) {
+        return {
+          path: "/workspace/team/repo/app",
+          parent: "/workspace/team/repo",
+          directories: [{ name: "components", path: "/workspace/team/repo/app/components" }],
+        };
+      }
+      if (path === "/workspace/team/repo/app" && options?.includeHidden) {
+        return {
+          path: "/workspace/team/repo/app",
+          parent: "/workspace/team/repo",
+          directories: [
+            { name: ".cache", path: "/workspace/team/repo/app/.cache" },
+            { name: "components", path: "/workspace/team/repo/app/components" },
+          ],
+        };
+      }
+      throw new Error(`unexpected fetch: ${path} hidden=${String(options?.includeHidden)}`);
+    });
+
+    const onConfirm = vi.fn();
+    const { rerender } = renderDialog({ onConfirm });
+
+    expect(await screen.findByText("app")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "app" }));
+    expect(await screen.findByText("components")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("checkbox", { name: "Show hidden directories" }));
+    expect(await screen.findByText(".cache")).toBeInTheDocument();
+    expect(fetchDirectoriesSpy).toHaveBeenCalledTimes(3);
+
+    // Simulate 3-second polling re-render with fresh callback references and updated initialPath
+    rerender(
+      <DashboardThemeProvider>
+        <DirectoryPickerDialog
+          open={true}
+          initialPath="/workspace/team/other"
+          busy={false}
+          onClose={vi.fn()}
+          onConfirm={onConfirm}
+          onUnauthorized={vi.fn()}
+        />
+      </DashboardThemeProvider>
+    );
+
+    expect(fetchDirectoriesSpy).toHaveBeenCalledTimes(3);
+    expect(screen.getByText(".cache")).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Show hidden directories" })).toBeChecked();
+
+    await user.click(screen.getByRole("button", { name: "Confirm" }));
+    expect(onConfirm).toHaveBeenCalledWith("/workspace/team/repo/app");
+  });
 });

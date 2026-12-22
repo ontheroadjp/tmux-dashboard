@@ -69,6 +69,13 @@ export function DirectoryPickerDialog({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const requestSeqRef = useRef(0);
+  const onCloseRef = useRef(onClose);
+  const onUnauthorizedRef = useRef(onUnauthorized);
+  const initialPathRef = useRef(initialPath);
+
+  onCloseRef.current = onClose;
+  onUnauthorizedRef.current = onUnauthorized;
+  initialPathRef.current = initialPath;
 
   const loadDirectory = useCallback(
     async (targetPath: string, nextIncludeHidden: boolean) => {
@@ -89,8 +96,8 @@ export function DirectoryPickerDialog({
         }
         const message = e instanceof Error ? e.message : "failed to load directories";
         if (message === "unauthorized") {
-          onUnauthorized();
-          onClose();
+          onUnauthorizedRef.current();
+          onCloseRef.current();
           return;
         }
         setError(message);
@@ -100,7 +107,7 @@ export function DirectoryPickerDialog({
         }
       }
     },
-    [onClose, onUnauthorized]
+    []
   );
 
   useEffect(() => {
@@ -112,12 +119,12 @@ export function DirectoryPickerDialog({
     setIncludeHidden(false);
     setListing(null);
     setError("");
-    void loadDirectory(initialPath, false);
+    void loadDirectory(initialPathRef.current, false);
 
     return () => {
       requestSeqRef.current += 1;
     };
-  }, [open, initialPath, loadDirectory]);
+  }, [open, loadDirectory]);
 
   function handleClose() {
     if (busy) {
