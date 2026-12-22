@@ -28,7 +28,7 @@ tmux-dashboard は、macOS 上の tmux と関連するネットワーク状態�
 - tmux session/window/pane の階層状態と pane process 情報を収集する。根拠: `backend/tmux_dashboard/collectors.py:37-154`
 - listening TCP server、SSH process、SSH tunnel 候補を収集する。根拠: `backend/tmux_dashboard/collectors.py:157-207`
 - pane の metadata と直近 200 行の出力を取得する。根拠: `backend/tmux_dashboard/collectors.py:210-226`, `backend/tmux_dashboard/collectors.py:319-336`
-- `send_keys`、選択、削除、window 作成、pane 分割を実行する。根拠: `backend/tmux_dashboard/actions.py:48-163`
+- `send_keys`、選択、削除、window 作成、pane 分割、専用セッション `tmux-dashboard` への新規ペイン作成（`create_dashboard_pane`）を実行する。根拠: `backend/tmux_dashboard/actions.py:55-266`
 - login、session 検証、snapshot、pane detail、action API を提供する。根拠: `backend/tmux_dashboard/routes.py:82-182`
 - Next.js が Bearer token を HttpOnly cookie に変換し、same-origin API として backend を中継する。根拠: `frontend/app/api/auth/login/route.ts:43-55`, `frontend/app/api/_shared.ts:11-20`
 - dashboard と pane detail は 3 秒 polling で状態を更新する。根拠: `frontend/app/page.tsx:35`, `frontend/app/page.tsx:77-86`, `frontend/app/pane/[paneId]/page.tsx`

@@ -3,10 +3,12 @@
 ペイン詳細画面向けに、tmux ペインの詳細の定期取得・ドロワー開放時のセッション内ウィンドウ一覧オンデマンド取得・選択状態・レース制御を担うカスタムフック。
 
 ## 目的・役割
-- 選択中ペインの詳細（`fetchPaneDetail`）のみを 3 秒間隔（`POLL_MS = 3000`）でポーリングし、`/api/snapshot` は一切呼び出さない。
-- `PaneSwitcherDrawer` が開かれたとき（`drawerOpen === true`）のみ `fetchSessionWindows` で対象セッションの最新ウィンドウ・ペイン一覧を取得する。
+- 選択中ペインの詳細（`fetchPaneDetail`）のみを 3 秒間隔（`POLL_MS = 3000`）でポーリングし、通常ポーリングでは `/api/snapshot` を呼び出さない。
+- `PaneSwitcherDrawer` が開かれたとき（`drawerOpen === true`）のみオンデマンドでサイドバー用データを取得する。
+  - 非 `tmux-dashboard` セッション表示時: `fetchSessionWindows(currentSessionName)` と `fetchSessionWindows("tmux-dashboard")` を並列実行する（`tmux-dashboard` 未作成による 404 は空配列として扱う）。
+  - `tmux-dashboard` セッション表示時: `fetchSnapshot()` をオンデマンドで 1 回実行し、`tmux-dashboard` ペイン一覧（`dashboardPanes`）と非 `tmux-dashboard` セッション一覧（`otherSessions`）を取得する。
 - ペイン切り替えや非同期応答の追い越しによる古いデータの適用を防ぐ（レース制御）。
-- 対象ペイン ID の単一解決結果（`actionPaneId`）、`fetchPaneDetail` から取得した許可アクション集合（`allowed`）、セッション内のウィンドウ一覧（`sessionWindows`）を提供する。
+- 対象ペイン ID の単一解決結果（`actionPaneId`）、`fetchPaneDetail` から取得した許可アクション集合（`allowed`）、セッション内のウィンドウ一覧（`sessionWindows`）、専用セッションのペイン一覧（`dashboardPanes`）、他セッション一覧（`otherSessions`）を提供する。
 
 ## 動作の概要と主要な判定ロジック・フロー
 - `paneIdParam` が変化すると `selectPane(paneIdParam)` で `selectedPaneRef` と `activePaneId` を更新し、選択が変わった場合のみ `onSelectionChange` を呼び出す。
@@ -27,6 +29,7 @@
 
 ## 変更履歴（git log より自動生成）
 
-- 5c81e33 feat(#90): pause dashboard polling when browser tab is hidden
+- 5771eff feat(#100): add create new pane feature with dedicated tmux-dashboard session
+- d9168aa feat(#90): pause dashboard polling when browser tab is hidden (#95)
 - d140769 feat(#89): stop polling /api/snapshot on pane detail page (#94)
 - f575c27 refactor(#79): split PanePage into dedicated components and hooks (#86)

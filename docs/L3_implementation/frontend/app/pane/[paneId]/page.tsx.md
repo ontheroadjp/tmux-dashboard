@@ -9,7 +9,7 @@
 ## 動作の概要と主要な判定ロジック・フロー
 - 出力はビューポート全幅の領域で独立してスクロールする。ペインを開くと最初に取得した出力の末尾を `scrollToLatest("instant")` で表示し、以降の定期取得では位置を戻さない。最新出力ボタン・空送信・フォローアップ表示時は `scrollToLatest()` を共通利用する。
 - 送信先ペイン ID は `usePanePolling` が解決する `actionPaneId` を一貫して再利用する（`runAction`, `onSendKeys`, `onSendEscape`, `onQuickSend`, `onQuickSendKey`, `handleSidebarPaneSelect`, `PaneSwitcherDrawer`）。
-- 出力の上端左の丸型ボタンで `PaneSwitcherDrawer` を開き、下端の丸型ボタンでダッシュボードへ戻る、最新出力へ移動する、入力欄を開閉する。
+- 出力の上端左の丸型ボタンで `PaneSwitcherDrawer` を開き、下端の丸型ボタンでダッシュボードへ戻る、最新出力へ移動する、入力欄を開閉する。サイドバーからの `Create New Pane` 押下時は `postAction("create_dashboard_pane", {})` を実行して新規ペインへ遷移し、`PANE_LIMIT_EXCEEDED` 等のエラー時は `createPaneError` をサイドバー内に表示する。
 - 文字を入力して `Send Key` が成功すると入力欄を閉じ、送信先ペインの出力が送信後に更新されると `Send Enter` と `Cancel` を表示する。`Send Enter` で `Enter` を送り（未編集なら下書きをクリア）、`Cancel` で `C-u` を送る。空欄（空白のみ含む）の `Send Key` は `C-u` を送って入力欄を閉じ、`scrollToLatest()` で末尾へ移動し、フォローアップボタンは表示しない。
 - クイック送信（`1, 2, 3, OK, Yes`）は文字のみを送信して入力欄を閉じ、`Send Enter` と `Close` を表示する（どちらも下書きを保持する）。
 - フッター上部の常時表示クイック送信キー（`Up`, `Down`, `Enter`）は `onQuickSendKey` により `send_keys` で単一キーを即時送信して出力を更新し、入力欄の開閉状態と下書きを維持し、フォローアップボタンは表示しない。
@@ -27,7 +27,8 @@
 
 ## 変更履歴（git log より自動生成）
 
-- ac182ff feat(#97): add quick-send Up, Down, and Enter buttons to pane footer
+- 5771eff feat(#100): add create new pane feature with dedicated tmux-dashboard session
+- f46382d feat(#97): add quick-send Up, Down, and Enter buttons to pane footer (#98)
 - d140769 feat(#89): stop polling /api/snapshot on pane detail page (#94)
 - f575c27 refactor(#79): split PanePage into dedicated components and hooks (#86)
 - 196c4cd refactor(#78): centralize theme provider, auth session hook, and split top page (#85)
@@ -36,4 +37,3 @@
 - be15318 fix(#71): hide Send Enter and Cancel buttons on empty Send Key (#72)
 - fcc4a15 feat(#69): add pane sidebar switcher and quick command popup (#70)
 - a1eb5d3 fix: allow text selection in pane output on iOS
-- 08f1ef5 feat(#67): add an opt-in Alacritty pane palette (#68)

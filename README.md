@@ -7,7 +7,7 @@
 - tmux session / window / pane の状態を 3 秒 polling で表示
 - pane PID の process 情報と直近出力を表示
 - listening server、SSH connection、SSH tunnel 候補を表示
-- キー送信、pane/window 選択・削除、session 切替、window 作成、pane 分割
+- キー送信、pane/window 選択・削除、session 切替、window 作成、pane 分割、専用セッション `tmux-dashboard` への新規ペイン作成
 - `DASHBOARD_ALLOWED_ACTIONS` による操作許可の制限
 - ID/password + Bearer token と VPS Nginx mTLS/CRL の多重防御
 - bootstrap、doctor、monitor、test、launchd 運用 script
@@ -189,6 +189,9 @@ Git 追跡対象の template:
 - `DASHBOARD_AUTH_SECRET`（production 必須）
 - `DASHBOARD_AUTH_TOKEN_TTL_SEC`
 - `DASHBOARD_ALLOWED_ACTIONS`
+- `DASHBOARD_SESSION_WIDTH`（専用セッション `tmux-dashboard` の初期幅。既定 `70`）
+- `DASHBOARD_SESSION_HEIGHT`（専用セッション `tmux-dashboard` の初期高さ。既定 `200`）
+- `DASHBOARD_SESSION_MAX_PANES`（専用セッション `tmux-dashboard` のウィンドウあたり最大ペイン数。既定 `6`）
 - `DASHBOARD_PANE_OUTPUT_COLOR_MODE`（`plain`、`standard`、`alacritty`）
 - `DASHBOARD_PANE_OUTPUT_COLOR`（従来の設定。モードが未指定なら `0` でプレーン、`1` または未指定で標準カラー）
 - `DASHBOARD_ALACRITTY_CONFIG`（拡張カラーで読み込む TOML のパス。既定は `~/.config/alacritty/alacritty.toml`。`XDG_CONFIG_HOME` があればそちらを使用）

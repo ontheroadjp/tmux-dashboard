@@ -17,7 +17,7 @@ import KeyboardIcon from "@mui/icons-material/Keyboard";
 import MenuIcon from "@mui/icons-material/Menu";
 import VerticalAlignBottomIcon from "@mui/icons-material/VerticalAlignBottom";
 import { parseTerminalColors, terminalDefaults } from "../../../lib/terminal-colors";
-import { postAction } from "../../../lib/api";
+import { formatActionError, postAction } from "../../../lib/api";
 import { useAuthSession } from "../../../lib/useAuthSession";
 import { CommandDialog } from "./CommandDialog";
 import { PaneInputPanel, type QuickSendKey } from "./PaneInputPanel";
@@ -60,6 +60,8 @@ export default function PanePage() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [commandDialogOpen, setCommandDialogOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [creatingPane, setCreatingPane] = useState(false);
+  const [createPaneError, setCreatePaneError] = useState("");
   const [keys, setKeys] = useState("");
   const [isKeysFocused, setIsKeysFocused] = useState(false);
   const [inputExpanded, setInputExpanded] = useState(false);
@@ -76,6 +78,8 @@ export default function PanePage() {
     detail,
     loadedSelection,
     sessionWindows,
+    dashboardPanes,
+    otherSessions,
     actionPaneId,
     allowed,
     outputLoad,
@@ -101,6 +105,7 @@ export default function PanePage() {
     && (pendingInput.kind === "quick" || outputLoad >= pendingInput.afterLoad);
 
   const canSendKeys = allowed.has("send_keys") && !busy;
+  const canCreatePane = allowed.has("create_dashboard_pane") && !busy;
 
   const scrollToLatest = useCallback((behavior?: ScrollBehavior) => {
     const output = outputRef.current;
@@ -232,14 +237,43 @@ export default function PanePage() {
     setInputExpanded(!inputExpanded);
   }
 
+  function handleSidebarClose() {
+    setSidebarOpen(false);
+    setCreatePaneError("");
+  }
+
   function handleSidebarPaneSelect(nextPaneId: string) {
     setSidebarOpen(false);
+    setCreatePaneError("");
     if (nextPaneId === actionPaneId) {
       return;
     }
     selectPane(nextPaneId);
     router.push(`/pane/${encodeURIComponent(nextPaneId)}`);
     void load(nextPaneId);
+  }
+
+  async function handleCreateDashboardPane() {
+    try {
+      setCreatingPane(true);
+      setCreatePaneError("");
+      const res = await postAction("create_dashboard_pane", {});
+      const newPaneId = typeof res.pane_id === "string" ? res.pane_id.trim() : "";
+      if (!newPaneId) {
+        setCreatePaneError("failed to create pane");
+        return;
+      }
+      handleSidebarPaneSelect(newPaneId);
+    } catch (e) {
+      const message = e instanceof Error ? e.message : "action failed";
+      if (message === "unauthorized") {
+        markUnauthorized();
+        return;
+      }
+      setCreatePaneError(formatActionError(e));
+    } finally {
+      setCreatingPane(false);
+    }
   }
 
   function handleCommandSelect(command: string) {
@@ -445,7 +479,13 @@ export default function PanePage() {
         windows={sessionWindows}
         activeWindowId={detail?.window.id ?? ""}
         currentPaneId={actionPaneId}
-        onClose={() => setSidebarOpen(false)}
+        dashboardPanes={dashboardPanes}
+        otherSessions={otherSessions}
+        canCreatePane={canCreatePane}
+        creatingPane={creatingPane}
+        createPaneError={createPaneError}
+        onCreatePane={() => void handleCreateDashboardPane()}
+        onClose={handleSidebarClose}
         onSelectPane={handleSidebarPaneSelect}
       />
 

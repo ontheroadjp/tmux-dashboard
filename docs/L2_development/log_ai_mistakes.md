@@ -279,3 +279,18 @@ impact: マージと本番反映を停止
 preventable_by: none
 improvement: 単一行でエコーを確定できなかった場合も折り返しを照合し、同一内容の行を含むキャプチャで検証する。
 status: open
+
+### 2026-12-22-01 git commit 失敗時に && なしで繋いだ後続コマンドが実行された
+date: 2026-12-22
+agent: 親
+workflow: task
+step: task Phase 1 Step 3.2 -> Phase 2 Step 0
+issue_pr: #100
+category: tool_misuse
+detected_by: self
+what_happened: git commit と gh issue comment、Phase 2 ガード確認、verify-session-approved.sh release を && なしで改行区切りで1回のコマンドに繋いで実行した。pre-commit フックで git commit が失敗したにもかかわらず、後続の gh issue comment と verify-session-approved.sh release がそのまま実行された。
+root_cause: 仕様に従わなかった
+impact: コミット前に Phase 1 ガードマーカーが解除され、ユーザーへ --no-verify 確認を行った後に改めてコミットと Phase 2 ガード確認をやり直した。
+preventable_by: doc
+improvement: コミットと後続の Phase 遷移コマンドを同一シェル呼び出しで連結する場合は必ず &&（または set -e）で依存関係を明示する。
+status: open

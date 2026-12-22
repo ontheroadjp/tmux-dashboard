@@ -6,11 +6,12 @@
 ## 動作の概要と主要な判定ロジック・フロー
 - 共有型 `ProcessInfo`, `PaneInfo`, `SessionWindow` を単一定義し、`Snapshot`・`SessionWindows`・`PaneDetail` で共通利用する。
 - `requestApi` が URL 組み立てと `fetch` のネットワークエラー捕捉（`<label> request failed: <msg> (<url>)`）を担当する。
-- `assertAuthorizedAndOk` が HTTP 401 を `Error("unauthorized")` に統一し、その他の非 2xx 応答を指定詳細メッセージまたはステータス付きエラーへ変換する。
+- `assertAuthorizedAndOk` が HTTP 401 を `Error("unauthorized")` に統一し、その他の非 2xx 応答を HTTP ステータスと任意エラーコード（`code`）を保持する `ApiError` へ変換する。
+- `DASHBOARD_SESSION_NAME` (`"tmux-dashboard"`)、`PANE_LIMIT_EXCEEDED_CODE` (`"PANE_LIMIT_EXCEEDED"`)、`PANE_LIMIT_EXCEEDED_MESSAGE` (`"これ以上新規ペインは作成できません"`)、および `formatActionError` を公開し、上限超過エラーを共通メッセージへ変換する。
 - `parseJsonSafely` がレスポンス JSON の安全な解析（失敗時 `{}`）を共通化する。
 - `fetchPaneDetail` は `output` に加えて、サーバーが返した `output_ansi`（文字列型のみ採用）、`output_palette`、`allowed_actions`（文字列配列へ正規化）を返す。
 - `fetchSessionWindows` は `/api/sessions/<encodedSessionName>/windows` を `cache: "no-store"` で取得し、対象セッションのウィンドウ・ペイン一覧を返す。
-- `postAction` のエラー詳細優先順位は `stderr` → `error` → `stdout` → ステータス付きフォールバック。
+- `postAction` のエラー詳細優先順位は `stderr` → `error` → `stdout` → ステータス付きフォールバックで、`code` が返された場合は `ApiError.code` に保持する。成功レスポンスには `pane_id` / `session` を含み得る。
 - `login` / `fetchSession` / `logout` は認証系エンドポイントを呼び出し、`fetchSession` は非 2xx 時に `{ authenticated: false, user: "" }` を返す。
 
 ## 統合ポイント
@@ -25,7 +26,8 @@
 
 ## 変更履歴（git log より自動生成）
 
-- 5a894ea feat(#89): stop polling /api/snapshot on pane detail page
+- 5771eff feat(#100): add create new pane feature with dedicated tmux-dashboard session
+- d140769 feat(#89): stop polling /api/snapshot on pane detail page (#94)
 - 666cea5 refactor(#77): consolidate frontend API client and route handler helpers (#84)
 - 08f1ef5 feat(#67): add an opt-in Alacritty pane palette (#68)
 - c1cfb70 feat(#65): preserve terminal colors in pane output (#66)
@@ -34,4 +36,3 @@
 - e502911 feat(auth): switch dashboard to backend token authentication
 - 437c98f [/task:wip] Phase 1 complete
 - 0d97855 [/task:wip] Phase 1 complete
-- 70c4827 [/task:wip] Phase 1 complete
