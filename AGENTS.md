@@ -1,5 +1,5 @@
 <!-- BEGIN core-toolkit-for-claude (install.sh) -->
-# CLAUDE.md
+# AGENTS.md
 
 このファイルは AI 運用の起点となる情報をまとめる。AI エージェントがこのリポジトリで作業する際はここを先に読む。
 指示がない限り日本語で対応すること。
