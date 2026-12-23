@@ -43,9 +43,9 @@ describe("isRecognizedShell", () => {
 });
 
 describe("escapeShellSingleQuoted and buildCdCommand", () => {
-  it("wraps simple paths in single quotes", () => {
+  it("wraps simple paths in single quotes without --", () => {
     expect(escapeShellSingleQuoted("/workspace/repo")).toBe("'/workspace/repo'");
-    expect(buildCdCommand("/workspace/repo")).toBe("cd -- '/workspace/repo'");
+    expect(buildCdCommand("/workspace/repo")).toBe("cd '/workspace/repo'");
   });
 
   it("handles spaces, metacharacters, and single quotes safely", () => {
@@ -53,10 +53,15 @@ describe("escapeShellSingleQuoted and buildCdCommand", () => {
       "'/tmp/a b/$HOME;rm -rf /'"
     );
     expect(escapeShellSingleQuoted("/tmp/it's here")).toBe("'/tmp/it'\\''s here'");
-    expect(buildCdCommand("/tmp/it's here")).toBe("cd -- '/tmp/it'\\''s here'");
+    expect(buildCdCommand("/tmp/it's here")).toBe("cd '/tmp/it'\\''s here'");
   });
 
   it("handles root directory", () => {
-    expect(buildCdCommand("/")).toBe("cd -- '/'");
+    expect(buildCdCommand("/")).toBe("cd '/'");
+  });
+
+  it("prefixes -- only when path starts with -", () => {
+    expect(buildCdCommand("-weird")).toBe("cd -- '-weird'");
+    expect(buildCdCommand("-")).toBe("cd -- '-'");
   });
 });
