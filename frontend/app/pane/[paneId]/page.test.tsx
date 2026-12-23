@@ -823,7 +823,7 @@ describe("PanePage", () => {
       });
       expect(postActionSpy).toHaveBeenNthCalledWith(2, "send_keys", {
         target_pane: "%1",
-        keys: ["-l", "cd -- '/workspace/my '\\''app'\\'''"],
+        keys: ["-l", "cd '/workspace/my '\\''app'\\'''"],
       });
       expect(postActionSpy).toHaveBeenNthCalledWith(3, "send_keys", {
         target_pane: "%1",

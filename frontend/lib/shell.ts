@@ -26,5 +26,9 @@ export function escapeShellSingleQuoted(value: string): string {
 }
 
 export function buildCdCommand(path: string): string {
-  return `cd -- ${escapeShellSingleQuoted(path)}`;
+  // Omit `--` for paths not starting with `-` (e.g., absolute paths from the
+  // directory picker): custom `cd` wrappers (such as pushd-based zsh functions)
+  // and csh/tcsh treat `--` as part of the path and fail with ENOENT (#110).
+  const separator = path.startsWith("-") ? "-- " : "";
+  return `cd ${separator}${escapeShellSingleQuoted(path)}`;
 }
