@@ -32,11 +32,11 @@ token payload は `{"sub": user}` で、itsdangerous の timed serializer が署
 
 ### Collectors
 
-- tmux session/window/pane を tab-separated format で取得し、nested JSON を構築する。根拠: `backend/tmux_dashboard/collectors.py:100-209`
-- 単一セッション向けの軽量一覧収集 `collect_session_windows()` は `tmux list-windows -t =<session>` と `tmux list-panes -s -t =<session>` のみを実行し、network 収集やペイン毎の `ps` を行わない。根拠: `backend/tmux_dashboard/collectors.py:211-290`
-- `collect_tmux_state()` は有効な全 pane PID をまとめて最大 1 回の `ps -p <pid1,pid2,...>` 呼び出しで補完し、sensitive text を `[REDACTED]` へ置換する。根拠: `backend/tmux_dashboard/collectors.py:11-97`, `backend/tmux_dashboard/collectors.py:182-201`
-- `lsof` と `ps` から listening server、SSH connection、tunnel 候補を取得する。根拠: `backend/tmux_dashboard/collectors.py:292-342`
-- pane detail は direct metadata lookup を試し、失敗時は snapshot search へ fallback する。通常の出力と、色付き表示用の ANSI 出力を直近 200 行から取得し、末尾に続く空行（空白文字・ANSI CSI シーケンスのみの行）を除去して返す。`plain` では色付き取得を省略する。`alacritty` では読み取り専用で取得した配色を追加する。根拠: `backend/tmux_dashboard/collectors.py:346-381`, `backend/tmux_dashboard/collectors.py:473-500`
+- tmux session/window/pane を tab-separated format で取得し、nested JSON を構築する。根拠: `backend/tmux_dashboard/collectors.py:103-212`
+- 単一セッション向けの軽量一覧収集 `collect_session_windows()` は `tmux list-windows -t =<session>` と `tmux list-panes -s -t =<session>` のみを実行し、network 収集やペイン毎の `ps` を行わない。根拠: `backend/tmux_dashboard/collectors.py:214-293`
+- `collect_tmux_state()` は有効な全 pane PID をまとめて最大 1 回の `ps -p <pid1,pid2,...>` 呼び出しで補完し、sensitive text を `[REDACTED]` へ置換する。根拠: `backend/tmux_dashboard/collectors.py:11-100`, `backend/tmux_dashboard/collectors.py:184-203`
+- `lsof` と `ps` から listening server、SSH connection、tunnel 候補を取得する。根拠: `backend/tmux_dashboard/collectors.py:295-345`
+- pane detail は direct metadata lookup を試し、失敗時は snapshot search へ fallback する。直近 200 行を 1 回の `capture-pane` で取得し、末尾に続く空行（空白文字・ANSI CSI シーケンスのみの行）を除去して返す。`plain` 以外では `-e` 付きで取得し、ANSI CSI シーケンスを含めば `output_ansi` だけを、含まなければ OSC シーケンスと SO/SI を除いた `output` だけを返す。`alacritty` では読み取り専用で取得した配色を追加する。根拠: `backend/tmux_dashboard/collectors.py:348-382`, `backend/tmux_dashboard/collectors.py:475-508`
 - `GET /api/directories` は `list_directories()` により認証済み利用者へ指定パスのサブディレクトリ一覧のみ（ソート済み、`include_hidden` で隠しディレクトリ切替、`/` まで上位移動可、エラーは固定コードへサニタイズ）を返す。根拠: `backend/tmux_dashboard/directories.py:1-88`, `backend/tmux_dashboard/routes.py:168-177`
 
 ### Actions

@@ -9,7 +9,7 @@
 - `assertAuthorizedAndOk` が HTTP 401 を `Error("unauthorized")` に統一し、その他の非 2xx 応答を HTTP ステータスと任意エラーコード（`code`）を保持する `ApiError` へ変換する。
 - `DASHBOARD_SESSION_NAME` (`"tmux-dashboard"`)、`PANE_LIMIT_EXCEEDED_CODE` (`"PANE_LIMIT_EXCEEDED"`)、`PANE_LIMIT_EXCEEDED_MESSAGE` (`"これ以上新規ペインは作成できません"`)、および `formatActionError` を公開し、上限超過エラーを共通メッセージへ変換する。
 - `parseJsonSafely` がレスポンス JSON の安全な解析（失敗時 `{}`）を共通化する。
-- `fetchPaneDetail` は `output` に加えて、サーバーが返した `output_ansi`（文字列型のみ採用）、`output_palette`、`allowed_actions`（文字列配列へ正規化）を返す。
+- `fetchPaneDetail` は `output` と `output_ansi`（いずれも文字列型のみ採用し、それ以外は `undefined`。`output_ansi` がある応答では `output` は省略される）、`output_palette`、`allowed_actions`（文字列配列へ正規化）を返す。
 - `fetchSessionWindows` は `/api/sessions/<encodedSessionName>/windows` を `cache: "no-store"` で取得し、対象セッションのウィンドウ・ペイン一覧を返す。
 - `fetchDirectories` は `/api/directories` へ `path` / `include_hidden` クエリ付きで `cache: "no-store"` リクエストし、`DirectoryListing`（`path`, `parent`, `directories`）を返す。非 2xx 応答ではサーバーの `error` / `code` を保持した `ApiError`（401 は `Error("unauthorized")`）を送出する。
 - `postAction` のエラー詳細優先順位は `stderr` → `error` → `stdout` → ステータス付きフォールバックで、`code` が返された場合は `ApiError.code` に保持する。成功レスポンスには `pane_id` / `session` を含み得る。
@@ -21,9 +21,9 @@
 - テスト: `frontend/lib/api.test.ts`
 
 ## 根拠コード
-- `frontend/lib/api.ts:45-128`（共有型 `ProcessInfo`, `PaneInfo`, `SessionWindow`, `SessionWindows`, `Snapshot`, `AuthSession`, `PaneDetail`, `DirectoryEntry`, `DirectoryListing`）
-- `frontend/lib/api.ts:130-163`（共通ヘルパー `requestApi`, `assertAuthorizedAndOk`, `parseJsonSafely`）
-- `frontend/lib/api.ts:165-327`（公開 API 関数）
+- `frontend/lib/api.ts:46-132`（共有型 `ProcessInfo`, `PaneInfo`, `SessionWindow`, `SessionWindows`, `Snapshot`, `AuthSession`, `PaneDetail`, `DirectoryEntry`, `DirectoryListing`）
+- `frontend/lib/api.ts:134-167`（共通ヘルパー `requestApi`, `assertAuthorizedAndOk`, `parseJsonSafely`）
+- `frontend/lib/api.ts:169-328`（公開 API 関数）
 
 ## 変更履歴（git log より自動生成）
 
