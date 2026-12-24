@@ -183,11 +183,12 @@ production endpoint:
 ./scripts/doctor.sh --logs
 ./scripts/monitor.sh
 ./launchd/status-prod.sh
-./launchd/restart-prod.sh all
+./launchd/restart-prod.sh backend
+./launchd/restart-prod.sh frontend
 ./launchd/stop-prod.sh all
 ```
 
-`doctor.sh` は read-only 診断である。`monitor.sh` は port、launchd、build、env の状態を表示する。restart/stop は launchd state を変更する。
+`doctor.sh` は read-only 診断である。`monitor.sh` は port、launchd、build、env の状態を表示する。restart/stop は launchd state を変更する。`./launchd/restart-prod.sh all` は tunnel も再起動するため、tunnel を load していない場合はエラーで終了する。
 
 `doctor.sh` は backend venv の Python バージョン不一致と Gunicorn・Flask の import 失敗も検出する。
 

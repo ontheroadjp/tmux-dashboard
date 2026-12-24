@@ -131,6 +131,8 @@ tailscale serve --bg 4000   # Linux。macOS は 10322、Docker は DASHBOARD_PUB
 tailscale serve status      # アクセス先の HTTPS URL を表示
 ```
 
+Linux では、事前に一度だけ `sudo tailscale set --operator=$USER` を実行するか、`tailscale serve --bg` に `sudo` を付けてください。
+
 ビルドから別の Tailscale 端末でのログインまでの手順は `docs/manual/tailscale.md` にまとめています。VPS Nginx + mTLS を使う任意構成は `docs/manual/tunnel-and-nginx.md` を参照してください。
 
 Manual frontend restart on Linux:

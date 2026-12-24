@@ -37,13 +37,15 @@ npm run build
 
 ## 3. 本番 env の作成
 
+`cp -n` は既存の file を上書きしない。設定済みの認証情報はそのまま残る。
+
 ```bash
 cd <REPO_ROOT>
-cp backend/.env.prod.example backend/.env.prod
-cp frontend/.env.prod.example frontend/.env.prod
+cp -n backend/.env.prod.example backend/.env.prod
+cp -n frontend/.env.prod.example frontend/.env.prod
 chmod 600 backend/.env.prod
 # 任意（VPS/mTLS 構成）の場合のみ:
-# cp tunnel/.env.prod.example tunnel/.env.prod
+# cp -n tunnel/.env.prod.example tunnel/.env.prod
 # chmod 600 tunnel/.env.prod
 ```
 
@@ -63,7 +65,7 @@ chmod 600 backend/.env.prod
 必要時のみ作成:
 
 ```bash
-cp tunnel/.env.dev.example tunnel/.env.dev
+cp -n tunnel/.env.dev.example tunnel/.env.dev
 chmod 600 tunnel/.env.dev
 ```
 

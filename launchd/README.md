@@ -4,6 +4,8 @@ This directory contains production LaunchAgent files and startup scripts for mac
 
 Remote access uses Tailscale Serve as the standard path (see `docs/manual/tailscale.md`). It needs only the backend and frontend agents. The tunnel (autossh to a VPS with Nginx and mTLS) is optional: skip every step marked "optional: VPS/mTLS" unless you use that setup.
 
+If you already ran `./scripts/bootstrap.sh --build`, steps 1 and 3-5 are done apart from editing the env values. Continue with step 6.
+
 ## 1. Render local files from templates
 
 ```bash
@@ -55,13 +57,15 @@ cd <REPO_ROOT>/backend
 
 ## 5. Prepare env files
 
+`cp -n` keeps existing files, so credentials you already set are not overwritten.
+
 ```bash
 cd <REPO_ROOT>
-cp backend/.env.prod.example backend/.env.prod
-cp frontend/.env.prod.example frontend/.env.prod
+cp -n backend/.env.prod.example backend/.env.prod
+cp -n frontend/.env.prod.example frontend/.env.prod
 chmod 600 backend/.env.prod
 # optional: VPS/mTLS
-# cp tunnel/.env.prod.example tunnel/.env.prod
+# cp -n tunnel/.env.prod.example tunnel/.env.prod
 # chmod 600 tunnel/.env.prod
 ```
 
@@ -90,7 +94,7 @@ chmod 600 backend/.env.prod
 Create only when needed:
 
 ```bash
-cp tunnel/.env.dev.example tunnel/.env.dev
+cp -n tunnel/.env.dev.example tunnel/.env.dev
 chmod 600 tunnel/.env.dev
 ```
 
