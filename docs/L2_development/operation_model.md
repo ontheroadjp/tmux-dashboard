@@ -5,7 +5,9 @@
 - Python 3。CI は Python 3.12 を使用する。根拠: `.github/workflows/ci.yml:16-25`
 - Node.js と npm。CI は Node.js 20 と `npm ci` を使用する。根拠: `.github/workflows/ci.yml:34-44`
 - tmux。collector と action が CLI を実行する。根拠: `backend/tmux_dashboard/collectors.py:58-95`, `backend/tmux_dashboard/actions.py:9-17`
-- macOS production には autossh と macOS launchd が必要。根拠: `launchd/templates/start-tunnel-prod.sh.tmpl:10-34`, `launchd/templates/*.plist.tmpl`
+- macOS production には macOS launchd が必要。根拠: `launchd/templates/*.plist.tmpl`
+- 別端末からのアクセスには Tailscale を標準で使う。手順: `docs/manual/tailscale.md`
+- autossh は任意の VPS/mTLS 構成でのみ必要。根拠: `launchd/templates/start-tunnel-prod.sh.tmpl:10-34`
 - Linux production には systemd user service が必要。根拠: `systemd/templates/`, `systemd/install.sh`
 - Linux の Docker 実行には Docker Engine と Compose plugin が必要。根拠: `docker/compose.yml`, `docker/README.md`
 
@@ -119,20 +121,25 @@ cd frontend && npm run build
 
 ## Production
 
+### 別端末からのアクセス
+
+- 標準: Tailscale Serve。手順は `docs/manual/tailscale.md` を正本とする。
+- 任意: VPS Nginx + mTLS + autossh。手順は `docs/manual/tunnel-and-nginx.md` と `docs/manual/mtls-guide.md` を参照する。
+
 ### macOS (launchd)
 
 1. dependency と frontend build を準備する。
-2. `backend/.env.prod`、`frontend/.env.prod`、`tunnel/.env.prod` を作成する。
+2. `backend/.env.prod`、`frontend/.env.prod` を作成する。任意の VPS/mTLS 構成では `tunnel/.env.prod` も作成する。
 3. `./launchd/render-prod-files.sh` で runtime file を生成する。
 4. plist を `~/Library/LaunchAgents/` へ配置して load する。
 
-詳細手順: `launchd/README.md:40-118`
+詳細手順: `launchd/README.md`
 
 production endpoint:
 
 - frontend: `127.0.0.1:10322`
 - backend: `127.0.0.1:10323`
-- autossh remote port: 既定 `10322`
+- autossh remote port（任意: VPS/mTLS）: 既定 `10322`
 
 根拠: `launchd/templates/start-frontend-prod.sh.tmpl:28-34`, `launchd/templates/start-backend-prod.sh.tmpl:25-31`, `launchd/templates/start-tunnel-prod.sh.tmpl:21-34`
 
@@ -146,18 +153,13 @@ production endpoint:
 
 根拠: `docker/compose.yml`, `docker/compose.host.yml`, `docker/entrypoint.sh`
 
-### Linux (systemd + Tailscale)
+### Linux (systemd)
 
 1. dependency と frontend build を準備する。
 2. `backend/.env.prod` を作成する。
-3. `bash systemd/install.sh` で unit file を生成・有効化する。
+3. `bash systemd/install.sh` で unit file を生成・有効化し、service を start する。
 
-```bash
-cd frontend && npm run build
-cd ..
-bash systemd/install.sh
-systemctl --user start tmux-dashboard-backend tmux-dashboard-frontend
-```
+手順: `docs/manual/tailscale.md`
 
 > **注意**　稼働中の環境でフロントエンドを再ビルドしたら、ビルド成功後に必ずフロントエンドサービスを再起動する。
 >
@@ -171,7 +173,6 @@ production endpoint:
 
 - frontend: `127.0.0.1:4000`
 - backend: `127.0.0.1:10323`
-- 外部アクセス: Tailscale serve（`tailscale serve http://localhost:4000`）
 
 根拠: `systemd/templates/tmux-dashboard-frontend.service.tmpl`, `systemd/templates/tmux-dashboard-backend.service.tmpl`
 

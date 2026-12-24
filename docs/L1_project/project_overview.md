@@ -21,7 +21,8 @@ tmux-dashboard は、macOS 上の tmux と関連するネットワーク状態�
 | Frontend testing | Vitest 3.2 / jsdom 26 / React Testing Library 16 | `frontend/package.json:22-33`, `frontend/vitest.config.ts:1-12` |
 | Package managers | npm / pip | `frontend/package-lock.json:1-6`, `backend/requirements.txt:1-4` |
 | Process management | macOS launchd | `launchd/templates/*.plist.tmpl` |
-| External ingress | autossh reverse tunnel + Nginx mTLS | `launchd/templates/start-tunnel-prod.sh.tmpl:21-34`, `server/nginx/tunnel.starton.jp.conf.example:31-114` |
+| External ingress（標準） | Tailscale Serve（HTTPS） | `docs/manual/tailscale.md` |
+| External ingress（任意） | autossh reverse tunnel + Nginx mTLS | `launchd/templates/start-tunnel-prod.sh.tmpl:21-34`, `server/nginx/tunnel.starton.jp.conf.example:31-114` |
 
 ## 主要機能
 
@@ -38,22 +39,24 @@ tmux-dashboard は、macOS 上の tmux と関連するネットワーク状態�
 ## システム構成
 
 ```text
-Browser
-  -> HTTPS + mTLS
-VPS Nginx
-  -> autossh reverse tunnel
-Next.js (127.0.0.1:10322 prod / :4000 dev)
+Browser（Tailscale 端末）
+  -> HTTPS（tailnet 内）
+Tailscale Serve
+  -> HTTP（loopback）
+Next.js (127.0.0.1:4000 Linux prod / 127.0.0.1:10322 macOS prod / :4000 dev)
   -> HTTP
 Flask (127.0.0.1:10323 prod / :5001 dev)
   -> tmux / ps / lsof
-macOS
+macOS / Linux
 ```
 
-production port の根拠: `launchd/templates/start-frontend-prod.sh.tmpl:28-34`, `launchd/templates/start-backend-prod.sh.tmpl:25-31`, `launchd/templates/start-tunnel-prod.sh.tmpl:21-34`
+任意の VPS/mTLS 構成では、Tailscale Serve の代わりに VPS Nginx（HTTPS + mTLS）と autossh reverse tunnel を経由する。
+
+production port の根拠: `systemd/templates/start-frontend-prod.sh.tmpl:26`, `launchd/templates/start-frontend-prod.sh.tmpl:28-34`, `launchd/templates/start-backend-prod.sh.tmpl:25-31`, `launchd/templates/start-tunnel-prod.sh.tmpl:21-34`
 
 development port の根拠: `frontend/package.json:scripts.dev`, `backend/run.py:7-10`
 
 ## 未確認事項
 
-- production VPS の実ファイルは `.gitignore` 対象であり、tracked file からは確認できない。確認先: VPS の `/etc/nginx/sites-available/` と生成済み local config。
+- 任意の VPS/mTLS 構成で使う production VPS の実ファイルは `.gitignore` 対象であり、tracked file からは確認できない。確認先: VPS の `/etc/nginx/sites-available/` と生成済み local config。
 - 実運用中の Node.js/Python patch version。CI の major/minor は確定するが、local launchd runtime は環境依存。確認先: `node --version`, `python3 --version`。

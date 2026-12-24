@@ -85,11 +85,15 @@ root layout（`frontend/app/layout.tsx`）で `DashboardThemeProvider`（`ThemeP
 
 ## Runtime
 
-**macOS (launchd):** production backend は gunicorn で `127.0.0.1:10323`、frontend は Next.js で `127.0.0.1:10322` に bind する。autossh は VPS port 10322 を local frontend 10322 へ reverse forward する。
+**外部アクセス:** 標準は Tailscale Serve で、tailnet 内の HTTPS を host loopback の frontend へ中継する。VPS Nginx + mTLS + autossh は任意構成である。どちらの経路でもアプリのログインを必要とする。手順は `docs/manual/tailscale.md` を参照する。
+
+根拠: `backend/tmux_dashboard/routes.py`, `frontend/app/api/_shared.ts`, `docker/compose.yml`, `systemd/templates/start-frontend-prod.sh.tmpl:26`
+
+**macOS (launchd):** production backend は gunicorn で `127.0.0.1:10323`、frontend は Next.js で `127.0.0.1:10322` に bind する。任意の VPS/mTLS 構成では、autossh が VPS port 10322 を local frontend 10322 へ reverse forward する。
 
 根拠: `launchd/templates/start-backend-prod.sh.tmpl:25-31`, `launchd/templates/start-frontend-prod.sh.tmpl:28-34`, `launchd/templates/start-tunnel-prod.sh.tmpl:21-34`
 
-**Linux (systemd):** production backend は gunicorn で `127.0.0.1:10323`、frontend は Next.js で `127.0.0.1:4000` に bind する。外部アクセスは Tailscale serve が担う。
+**Linux (systemd):** production backend は gunicorn で `127.0.0.1:10323`、frontend は Next.js で `127.0.0.1:4000` に bind する。
 
 bootstrap は既存 backend venv の作成時と実行時の Python major/minor が異なる場合、依存関係の導入を停止する。doctor はバージョン不一致と Gunicorn・Flask の import 失敗を診断する。
 

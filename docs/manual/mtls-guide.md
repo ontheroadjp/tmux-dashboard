@@ -1,5 +1,7 @@
 # mTLS Manual (Beginner Friendly)
 
+> **任意構成**: この文書は VPS/mTLS 構成を使う場合だけ必要です。標準のアクセス経路は Tailscale です（`docs/manual/tailscale.md`）。
+
 ## 目的
 - mTLS (Mutual TLS) の仕組みを初学者向けに理解する。
 - このプロジェクト構成で mTLS を設定し、運用できるようにする。
