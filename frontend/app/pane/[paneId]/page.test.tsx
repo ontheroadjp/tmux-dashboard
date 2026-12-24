@@ -201,6 +201,9 @@ describe("PanePage", () => {
     expect(screen.getByRole("button", { name: "Up" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Down" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Enter" })).toBeDisabled();
+    for (const label of ["1", "2", "3", "OK", "Yes"]) {
+      expect(screen.getByRole("button", { name: label })).toBeDisabled();
+    }
 
     await user.click(screen.getByRole("button", { name: "Show input" }));
     expect(screen.getByRole("button", { name: "Send Key" })).toBeDisabled();
@@ -314,6 +317,36 @@ describe("PanePage", () => {
 
     await user.click(screen.getByRole("button", { name: "Show input" }));
     expect(screen.getByLabelText("keys")).toHaveValue("pwd");
+  });
+
+  it("sends text quick-send buttons while the input is collapsed and keeps the input form inert", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "fetchSession").mockResolvedValue({ authenticated: true, user: "alice" });
+    vi.spyOn(api, "fetchPaneDetail").mockResolvedValue(createPaneDetail());
+    const postActionSpy = vi.spyOn(api, "postAction").mockResolvedValue({ returncode: 0 });
+
+    renderPanePage();
+    await screen.findByText("plain output line");
+
+    // jsdom does not apply inert to role queries, so check the inert region directly.
+    expect(screen.getByLabelText("keys").closest("[inert]")).not.toBeNull();
+    expect(screen.getByRole("button", { name: "Send Key" }).closest("[inert]")).not.toBeNull();
+
+    for (const label of ["1", "2", "3", "OK", "Yes"]) {
+      const button = screen.getByRole("button", { name: label });
+      expect(button.closest("[inert]")).toBeNull();
+
+      await user.click(button);
+      expect(postActionSpy).toHaveBeenLastCalledWith("send_keys", {
+        target_pane: "%1",
+        keys: ["-l", label],
+      });
+      expect(screen.getByRole("button", { name: "Show input" })).toHaveAttribute("aria-expanded", "false");
+      await user.click(await screen.findByRole("button", { name: "Close" }));
+    }
+
+    await user.click(screen.getByRole("button", { name: "Show input" }));
+    expect(screen.getByLabelText("keys").closest("[inert]")).toBeNull();
   });
 
   it("supports always-visible Up, Down, and Enter quick-send buttons without toggling input or clearing draft", async () => {
