@@ -20,16 +20,17 @@ Next.js App Router と React を使い、UI は MUI と Emotion で構成する�
 
 ### Runtime
 
-macOS launchd が backend、frontend、autossh tunnel を常駐化する。runtime ファイルは追跡対象の template からローカル生成し、生成物自体は Git 管理しない。
+macOS では launchd、Linux では systemd の user service が backend と frontend を常駐化する。autossh tunnel は任意の VPS/mTLS 構成でのみ launchd で常駐化する。runtime ファイルは追跡対象の template からローカル生成し、生成物自体は Git 管理しない。
 
 なぜ: リポジトリの配置パスを template に固定せず、各 checkout で正しい絶対パスを埋め込むため。
 
-根拠: `launchd/render-prod-files.sh:4-24`, `.gitignore:45-56`, `launchd/templates/*.tmpl`
+根拠: `docs/L2_development/operation_model.md:122-177`, `launchd/render-prod-files.sh:4-24`, `systemd/render-prod-files.sh:4-18`, `.gitignore:45-60`, `launchd/templates/*.tmpl`, `systemd/templates/*.tmpl`
 
 ## セキュリティ方針
 
 - Backend と frontend は loopback bind を維持する。根拠: `backend/run.py:10`, `launchd/templates/start-backend-prod.sh.tmpl:28`, `launchd/templates/start-frontend-prod.sh.tmpl:34`
-- VPS Nginx は HTTPS、mTLS、CRL を設定し、client certificate を要求する。根拠: `server/nginx/tunnel.starton.jp.conf.example:31-68`
+- 外部アクセスは tailnet 内の HTTPS（Tailscale Serve）を標準とし、インターネットへ公開する Tailscale Funnel は使わない。どの経路でもアプリのログインを必須とする。根拠: `docs/L3_implementation/specification_summary.md:88-88`, `docs/manual/tailscale.md`
+- 任意の VPS 構成では、VPS Nginx に HTTPS、mTLS、CRL を設定し、client certificate を要求する。根拠: `docs/L3_implementation/specification_summary.md:88-88`, `server/nginx/tunnel.starton.jp.conf.example:31-68`
 - アプリ認証は ID/password と有効期限付き署名 token を使う。根拠: `backend/tmux_dashboard/auth.py:12-38`, `backend/tmux_dashboard/routes.py:86-122`
 - production では `DASHBOARD_AUTH_SECRET` を必須とする。根拠: `backend/tmux_dashboard/config.py:75-89`, `launchd/templates/start-backend-prod.sh.tmpl:14-18`
 - ログイン失敗は client IP ごとに回数制限する。proxy header は接続元が loopback の場合だけ参照する。根拠: `backend/tmux_dashboard/routes.py:19-32`, `backend/tmux_dashboard/auth.py:40-55`

@@ -16,19 +16,19 @@ tmux-dashboard は、ローカル Mac 上の tmux セッション、window、pan
 
 ## 対象ユーザー
 
-README と運用定義が示す対象環境は、tmux と launchd を利用する macOS ホスト、およびそのホストへ VPS 経由で接続するブラウザである。利用者の人数や組織形態はリポジトリから確定できない。
+README と運用定義が示す対象環境は、tmux を利用する macOS または Linux ホスト、およびそのホストへ Tailscale 経由で接続するブラウザである。VPS 経由の接続は任意構成とする。利用者の人数や組織形態はリポジトリから確定できない。
 
-根拠: `README.md:1-40`, `launchd/templates/jp.ontheroad.tmux-dashboard.backend.prod.plist.tmpl:1-34`
+根拠: `docs/L3_implementation/specification_summary.md:88-88`, `README.md:1-40`, `launchd/templates/jp.ontheroad.tmux-dashboard.backend.prod.plist.tmpl:1-34`
 
 ## 設計上の制約
 
 ### ローカルサービスを直接公開しない
 
-開発用 Flask は `127.0.0.1` に bind し、本番 backend と frontend も launchd の起動スクリプトで loopback に bind する。外部接続は autossh の reverse tunnel と VPS Nginx を経由する。
+開発用 Flask は `127.0.0.1` に bind し、本番 backend と frontend もホストの loopback だけで接続を受け付ける。外部接続は Tailscale Serve を標準の経路とし、VPS Nginx と autossh の reverse tunnel は任意構成とする。
 
 なぜ: tmux を操作できる API とローカルプロセス情報を、ホストの外部インターフェースへ直接露出しないため。
 
-根拠: `backend/run.py:7-10`, `launchd/templates/start-backend-prod.sh.tmpl:25-31`, `launchd/templates/start-frontend-prod.sh.tmpl:28-34`, `launchd/templates/start-tunnel-prod.sh.tmpl:21-34`
+根拠: `docs/L3_implementation/specification_summary.md:88-88`, `backend/run.py:7-10`, `launchd/templates/start-backend-prod.sh.tmpl:25-31`, `launchd/templates/start-frontend-prod.sh.tmpl:28-34`, `launchd/templates/start-tunnel-prod.sh.tmpl:21-34`
 
 ### frontend を認証境界として使う
 
