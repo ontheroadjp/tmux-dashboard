@@ -10,6 +10,7 @@
 - 出力はビューポート全幅の領域で独立してスクロールする。ペインを開くと最初に取得した出力の末尾を `scrollToLatest("instant")` で表示し、以降の定期取得では位置を戻さない。最新出力ボタン・空送信・フォローアップ表示時は `scrollToLatest()` を共通利用する。
 - 送信先ペイン ID は `usePanePolling` が解決する `actionPaneId` を一貫して再利用する（`runAction`, `onSendKeys`, `onSendEscape`, `onQuickSend`, `onQuickSendKey`, `handleSidebarPaneSelect`, `PaneSwitcherDrawer`）。
 - 出力の上端左の丸型ボタンで `PaneSwitcherDrawer` を開き、上端右の丸型 `cd` ボタン（`send_keys` 許可かつ `isRecognizedShell(detail.pane.current_command)` が真のシェルペインのみ表示）で `DirectoryPickerDialog` を開く。下端の丸型ボタンでダッシュボードへ戻る、最新出力へ移動する、入力欄を開閉する。サイドバーからの `Create New Pane` 押下時は `postAction("create_dashboard_pane", {})` を実行して新規ペインへ遷移し、`PANE_LIMIT_EXCEEDED` 等のエラー時は `createPaneError` をサイドバー内に表示する。
+- サイドバーを開くときに `loadPinnedPanes()` でピンを読み込み、`handleTogglePin` で切り替えて `savePinnedPanes()` で保存する。
 - `DirectoryPickerDialog` で Confirm を押下すると、`send_keys` 経由で `C-u` → `["-l", buildCdCommand(targetPath)]` → `Enter` を順に即時送信し、ダイアログを閉じて `refreshPane(actionPaneId, true)` で出力を更新する。ペイン切替時はダイアログを閉じる。
 - 文字を入力して `Send Key` が成功すると入力欄を閉じ、送信先ペインの出力が送信後に更新されると `Send Enter` と `Cancel` を表示する。`Send Enter` で `Enter` を送り（未編集なら下書きをクリア）、`Cancel` で `C-u` を送る。空欄（空白のみ含む）の `Send Key` は `C-u` を送って入力欄を閉じ、`scrollToLatest()` で末尾へ移動し、フォローアップボタンは表示しない。
 - クイック送信（`1, 2, 3, OK, Yes`）は文字のみを送信して入力欄を閉じ、`Send Enter` と `Close` を表示する（どちらも下書きを保持する）。
@@ -20,11 +21,11 @@
 ## 統合ポイント
 - 依存フック: `frontend/lib/useAuthSession.ts`, `frontend/app/pane/[paneId]/usePanePolling.ts`
 - 子コンポーネント: `frontend/app/pane/[paneId]/PaneInputPanel.tsx`, `frontend/app/pane/[paneId]/PaneSwitcherDrawer.tsx`, `frontend/app/pane/[paneId]/CommandDialog.tsx`, `frontend/app/pane/[paneId]/DirectoryPickerDialog.tsx`
-- 依存ライブラリ: `frontend/lib/api.ts`（`postAction`）, `frontend/lib/shell.ts`（`isRecognizedShell`, `buildCdCommand`）, `frontend/lib/terminal-colors.ts`（`parseTerminalColors`, `terminalDefaults`）
+- 依存ライブラリ: `frontend/lib/api.ts`（`postAction`）, `frontend/lib/shell.ts`（`isRecognizedShell`, `buildCdCommand`）, `frontend/lib/pinned-panes.ts`（`loadPinnedPanes`, `savePinnedPanes`, `togglePinnedPane`）, `frontend/lib/terminal-colors.ts`（`parseTerminalColors`, `terminalDefaults`）
 - テスト: `frontend/app/pane/[paneId]/page.test.tsx`, `frontend/app/pane/[paneId]/CommandDialog.test.tsx`, `frontend/app/pane/[paneId]/DirectoryPickerDialog.test.tsx`
 
 ## 根拠コード
-- `frontend/app/pane/[paneId]/page.tsx:1-564`
+- `frontend/app/pane/[paneId]/page.tsx:1-593`
 
 ## 変更履歴（git log より自動生成）
 
