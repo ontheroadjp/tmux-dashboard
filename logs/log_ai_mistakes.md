@@ -69,3 +69,33 @@ impact: 稼働中のトップページが参照する JS chunk 1 件が 400 を�
 preventable_by: doc
 improvement: `scripts/test.sh` のビルドを本番と別の出力先で行う、または本番サービス稼働時に警告する。
 status: open
+
+### 2026-12-25-01 docs 更新スクリプトの失敗後も処理が続き、docs 未完のまま PR を作成した
+date: 2026-12-25
+agent: 親
+workflow: docs-sync
+step: docs-sync Phase 3 Step 1
+issue_pr: #118 / PR #119
+category: tool_misuse
+detected_by: self
+what_happened: docs 更新、commit、push、PR 作成を `set -e` 付きの 1 コマンドにまとめて実行した。docs 更新スクリプトが途中で失敗したが後続が実行され、6 ファイル中 1 ファイルだけ更新した状態で PR を作成した。
+root_cause: 不明
+impact: PR 本文と実際の docs が一時的に食い違った。レビュー前に追加 commit で解消した。
+preventable_by: skill_change
+improvement: docs 更新と push・PR 作成を別のコマンドに分け、更新結果を確認してから push する。
+status: open
+
+### 2026-12-25-02 稼働中の本番と同じ出力先でのビルドを再び実行した
+date: 2026-12-25
+agent: 親
+workflow: task
+step: task Phase 1 Step 3.2
+issue_pr: #118 / PR #119
+category: wrong_assumption
+detected_by: self
+what_happened: 本ログの 2026-12-24-01 と同じく、検証の `./scripts/test.sh` に含まれる `next build` で、稼働中の本番フロントエンドが使う `frontend/.next` を上書きした。実行前に本ログを確認していなかった。
+root_cause: 文脈不足
+impact: ビルドから本番フロントエンドを再起動するまでの約 6 分間、稼働中のプロセスと出力ファイルが一致しない状態だった。
+preventable_by: hook
+improvement: `scripts/test.sh` のビルドを本番と別の出力先で行う。
+status: open

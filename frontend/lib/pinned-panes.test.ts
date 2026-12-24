@@ -17,12 +17,18 @@ describe("parsePinnedPanes", () => {
     expect(parsePinnedPanes(JSON.stringify([{ ...vim, extra: 1 }, tail, vim]))).toEqual([vim, tail]);
   });
 
+  it("keeps window labels and still accepts pins saved without them", () => {
+    const labelled = { ...tail, windowLabel: "#1 logs" };
+    expect(parsePinnedPanes(JSON.stringify([vim, labelled]))).toEqual([vim, labelled]);
+  });
+
   it.each([
     ["missing data", null],
     ["invalid JSON", "{broken"],
     ["a non-array", "{}"],
     ["a null entry", "[null]"],
     ["an entry without a pid", JSON.stringify([{ paneId: "%1", sessionName: "dev", title: "" }])],
+    ["a non-string window label", JSON.stringify([{ ...vim, windowLabel: 1 }])],
     ["an empty pane ID", JSON.stringify([{ ...vim, paneId: "" }])],
   ])("rejects %s", (_label, raw) => {
     expect(parsePinnedPanes(raw)).toBeNull();

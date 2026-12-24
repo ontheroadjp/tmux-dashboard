@@ -94,7 +94,7 @@ export default function PanePage() {
     detail,
     loadedSelection,
     sessionWindows,
-    dashboardPanes,
+    dashboardWindows,
     otherSessions,
     snapshotSessions,
     actionPaneId,
@@ -560,7 +560,7 @@ export default function PanePage() {
         windows={sessionWindows}
         activeWindowId={detail?.window.id ?? ""}
         currentPaneId={actionPaneId}
-        dashboardPanes={dashboardPanes}
+        dashboardWindows={dashboardWindows}
         otherSessions={otherSessions}
         snapshotSessions={snapshotSessions}
         pinnedPanes={pinnedPanes}

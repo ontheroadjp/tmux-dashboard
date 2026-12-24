@@ -26,12 +26,6 @@ export type WindowTab = {
 };
 export type SidebarSession = Snapshot["tmux"]["sessions"][number];
 
-function flattenSessionPanes(windows: WindowTab[]): PaneTab[] {
-  return [...windows]
-    .sort((a, b) => a.index - b.index)
-    .flatMap((window) => [...window.panes].sort((a, b) => a.index - b.index));
-}
-
 type UsePanePollingOptions = {
   paneIdParam: string;
   isAuthenticated: boolean;
@@ -55,7 +49,7 @@ export function usePanePolling({
     sessionName: string;
     windows: WindowTab[];
   } | null>(null);
-  const [fetchedDashboardPanes, setFetchedDashboardPanes] = useState<PaneTab[]>([]);
+  const [fetchedDashboardWindows, setFetchedDashboardWindows] = useState<WindowTab[]>([]);
   const [otherSessions, setOtherSessions] = useState<SidebarSession[]>([]);
   const [snapshotSessions, setSnapshotSessions] = useState<SidebarSession[] | null>(null);
   const [activePaneId, setActivePaneId] = useState("");
@@ -91,16 +85,21 @@ export function usePanePolling({
     return baseWindows;
   }, [fetchedSessionWindows, currentSessionName, detail]);
 
-  const dashboardPanes = useMemo<PaneTab[]>(() => {
+  const dashboardWindows = useMemo<WindowTab[]>(() => {
     if (
-      currentSessionName === DASHBOARD_SESSION_NAME &&
-      detail &&
-      !fetchedDashboardPanes.some((pane) => pane.id === detail.pane.id)
+      currentSessionName !== DASHBOARD_SESSION_NAME ||
+      !detail ||
+      fetchedDashboardWindows.some((window) => window.panes.some((pane) => pane.id === detail.pane.id))
     ) {
-      return [...fetchedDashboardPanes, detail.pane];
+      return fetchedDashboardWindows;
     }
-    return fetchedDashboardPanes;
-  }, [fetchedDashboardPanes, currentSessionName, detail]);
+    if (fetchedDashboardWindows.some((window) => window.id === detail.window.id)) {
+      return fetchedDashboardWindows.map((window) =>
+        window.id === detail.window.id ? { ...window, panes: [...window.panes, detail.pane] } : window
+      );
+    }
+    return [...fetchedDashboardWindows, { ...detail.window, panes: [detail.pane] }];
+  }, [fetchedDashboardWindows, currentSessionName, detail]);
 
   const selectPane = useCallback((paneId: string) => {
     if (selectedPaneRef.current.paneId !== paneId) {
@@ -184,6 +183,9 @@ export function usePanePolling({
     }
 
     const requestId = ++windowsLoadRef.current;
+    // An old snapshot would report panes created after it as ended. Reset on open rather than on
+    // close, so pins do not change status while the closing animation runs (#120).
+    setSnapshotSessions(null);
     let cancelled = false;
 
     void (async () => {
@@ -197,7 +199,7 @@ export function usePanePolling({
           const dashboardSession = sessions.find(
             (session) => session.name === DASHBOARD_SESSION_NAME
           );
-          const dashboardWindows: WindowTab[] = (dashboardSession?.windows ?? []).map((window) => ({
+          const nextDashboardWindows: WindowTab[] = (dashboardSession?.windows ?? []).map((window) => ({
             id: window.id,
             index: window.index,
             name: window.name,
@@ -206,9 +208,9 @@ export function usePanePolling({
           }));
           setFetchedSessionWindows({
             sessionName: DASHBOARD_SESSION_NAME,
-            windows: dashboardWindows,
+            windows: nextDashboardWindows,
           });
-          setFetchedDashboardPanes(flattenSessionPanes(dashboardWindows));
+          setFetchedDashboardWindows(nextDashboardWindows);
           setOtherSessions(
             sessions.filter((session) => session.name !== DASHBOARD_SESSION_NAME)
           );
@@ -235,9 +237,7 @@ export function usePanePolling({
           panes: window.panes,
         }));
         setFetchedSessionWindows({ sessionName: currentSessionName, windows });
-        setFetchedDashboardPanes(
-          dashboardData ? flattenSessionPanes(dashboardData.windows) : []
-        );
+        setFetchedDashboardWindows(dashboardData?.windows ?? []);
         setOtherSessions([]);
 
         // Pins can live in any session, which only the snapshot covers. It is slower than the
@@ -261,8 +261,6 @@ export function usePanePolling({
 
     return () => {
       cancelled = true;
-      // An old snapshot would report panes created after it as ended on the next open.
-      setSnapshotSessions(null);
     };
   }, [drawerOpen, isAuthenticated, currentSessionName, onUnauthorized]);
 
@@ -270,7 +268,7 @@ export function usePanePolling({
     detail,
     loadedSelection,
     sessionWindows,
-    dashboardPanes,
+    dashboardWindows,
     otherSessions,
     snapshotSessions,
     actionPaneId,
