@@ -1,5 +1,7 @@
 # Tunnel And Nginx Manual
 
+> **任意構成**: この文書は VPS/mTLS 構成を使う場合だけ必要です。標準のアクセス経路は Tailscale です（`docs/manual/tailscale.md`）。
+
 ## 目的
 - VPS Nginx (`https://tmux.example.com`) から SSH reverse tunnel 経由でローカルホスト上の本番フロント (`127.0.0.1:10322`) を公開する。
 

@@ -1,5 +1,7 @@
 # CRL Operation Guide
 
+> **任意構成**: この文書は VPS/mTLS 構成を使う場合だけ必要です。標準のアクセス経路は Tailscale です（`docs/manual/tailscale.md`）。
+
 ## 目的
 - mTLS で使うクライアント証明書を「期限内でも」失効させる運用を確立する。
 

@@ -1,5 +1,7 @@
 # Client Certificate Dashboard 要件定義（AIエージェント実装指示書）
 
+> **任意構成**: この文書は VPS/mTLS 構成を使う場合だけ必要です。標準のアクセス経路は Tailscale です（`docs/manual/tailscale.md`）。
+
 ## 1. 目的
 - mTLS 用クライアント証明書の発行・配布・失効・監査を一元管理する。
 - 対象は VPS 上の Nginx で利用するクライアント証明書運用。

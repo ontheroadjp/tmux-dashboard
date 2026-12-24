@@ -2,6 +2,8 @@
 
 ## iPhone Safari: 初回接続時に証明書エラーが出て数分後に繋がる
 
+> 任意の VPS/mTLS 構成（autossh tunnel）だけに該当します。標準の Tailscale 構成は対象外です。
+
 ### 症状
 
 - iPhone Safari から初回アクセス時に「証明書が無効」「接続できません」のようなエラーが表示される

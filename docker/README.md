@@ -73,7 +73,7 @@ This sets `pid: host` and `network_mode: host`, which weakens container isolatio
 ## Security notes
 
 - Mounting the tmux socket lets the container control the host tmux server. This is the purpose of the dashboard; restrict it with `DASHBOARD_ALLOWED_ACTIONS`.
-- The web UI is published on host loopback only. For remote access put a TLS reverse proxy in front (see `docs/manual/tunnel-and-nginx.md`). The login cookie is `Secure`, so use `http://127.0.0.1` / `localhost` or HTTPS.
+- The web UI is published on host loopback only. For remote access, use Tailscale Serve, the standard path (see `docs/manual/tailscale.md`). A VPS Nginx reverse proxy is an optional alternative (see `docs/manual/tunnel-and-nginx.md`). The login cookie is `Secure`, so use `http://127.0.0.1` / `localhost` or HTTPS.
 - The container runs as a non-root user with `no-new-privileges` and all capabilities dropped.
 - Never commit `docker/.env`.
 

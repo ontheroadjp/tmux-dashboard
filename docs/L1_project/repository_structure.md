@@ -2,7 +2,7 @@
 
 ## 構成
 
-このリポジトリは単一プロダクトを frontend、backend、macOS runtime、VPS ingress に分けた構成であり、独立 package を共有する一般的な `apps/` / `packages/` 型モノレポではない。
+このリポジトリは単一プロダクトを frontend、backend、macOS/Linux runtime、任意の VPS ingress に分けた構成であり、独立 package を共有する一般的な `apps/` / `packages/` 型モノレポではない。
 
 根拠: top-level tracked files、`frontend/package.json`, `backend/requirements.txt`
 
@@ -13,15 +13,15 @@
 | `launchd/` | macOS LaunchAgent template、runtime file renderer、start/stop/status 操作 | `launchd/render-prod-files.sh:4-24`, `launchd/templates/`, `launchd/restart-prod.sh` |
 | `systemd/` | Linux systemd user service template、runtime file renderer、install script | `systemd/render-prod-files.sh`, `systemd/templates/`, `systemd/install.sh` |
 | `docker/` | Linux 向け Docker 実行環境（Dockerfile、compose、entrypoint、README） | `docker/Dockerfile`, `docker/compose.yml`, `docker/entrypoint.sh` |
-| `tunnel/` | autossh の dev/prod env template | `tunnel/.env.dev.example`, `tunnel/.env.prod.example` |
-| `server/` | VPS Nginx と tunnel の公開用 example 設定 | `server/nginx/tunnel.starton.jp.conf.example`, `server/tunnel.example.conf` |
+| `tunnel/` | autossh の dev/prod env template（任意: VPS/mTLS 構成） | `tunnel/.env.dev.example`, `tunnel/.env.prod.example` |
+| `server/` | VPS Nginx と tunnel の公開用 example 設定（任意: VPS/mTLS 構成） | `server/nginx/tunnel.starton.jp.conf.example`, `server/tunnel.example.conf` |
 | `scripts/` | bootstrap、read-only doctor、test、monitor | `scripts/bootstrap.sh`, `scripts/doctor.sh`, `scripts/test.sh`, `scripts/monitor.sh` |
 | `.github/workflows/` | backend/frontend CI と server config deploy | `.github/workflows/ci.yml`, `.github/workflows/deploy-server-config.yml` |
 | `docs/L0_concept/` | 目的、WHY、設計ポリシー | `docs/L0_concept/concept.md`, `docs/L0_concept/policy.md` |
 | `docs/L1_project/` | プロジェクト全体像と repository 責務 | 本ファイル、`docs/L1_project/project_overview.md` |
 | `docs/L2_development/` | 開発、運用、CI、test、整合性確認 | `docs/L2_development/` |
 | `docs/L3_implementation/` | API と実装仕様 | `docs/L3_implementation/` |
-| `docs/manual/` | mTLS、CRL、launchd、障害対応の詳細 runbook | `docs/manual/runbook.md` |
+| `docs/manual/` | Tailscale（標準アクセス）、launchd、障害対応、任意の VPS/mTLS・CRL の詳細 runbook | `docs/manual/runbook.md` |
 
 ## Backend 内部
 
@@ -32,7 +32,7 @@
 | `backend/tmux_dashboard/config.py` | env file 読込と typed config | `backend/tmux_dashboard/config.py:21-120` |
 | `backend/tmux_dashboard/auth.py` | token 発行・検証と login rate limit | `backend/tmux_dashboard/auth.py:12-55` |
 | `backend/tmux_dashboard/routes.py` | HTTP endpoint と認証境界 | `backend/tmux_dashboard/routes.py:59-208` |
-| `backend/tmux_dashboard/collectors.py` | tmux、ps、lsof の read 処理 | `backend/tmux_dashboard/collectors.py:27-336` |
+| `backend/tmux_dashboard/collectors.py` | tmux、ps、lsof の read 処理 | `backend/tmux_dashboard/collectors.py:24-508` |
 | `backend/tmux_dashboard/directories.py` | 読み取り専用ディレクトリ一覧取得とエラーサニタイズ | `backend/tmux_dashboard/directories.py:1-88` |
 | `backend/tmux_dashboard/actions.py` | tmux write 操作の dispatch | `backend/tmux_dashboard/actions.py:9-163` |
 | `backend/tests/` | route、action、collector、directories の pytest | `backend/tests/test_app.py`, `backend/tests/test_actions.py`, `backend/tests/test_collectors.py`, `backend/tests/test_directories.py` |

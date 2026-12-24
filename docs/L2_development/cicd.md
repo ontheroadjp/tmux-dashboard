@@ -38,6 +38,8 @@ npm run build
 
 ## Server Config Deploy
 
+任意の VPS/mTLS 構成で使う Nginx 設定の deploy であり、標準の Tailscale 構成では使わない。
+
 `.github/workflows/deploy-server-config.yml` は `main` への push で `server/**` が変更された場合、または手動 dispatch で起動する。
 
 根拠: `.github/workflows/deploy-server-config.yml:1-8`

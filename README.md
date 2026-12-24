@@ -9,7 +9,7 @@
 - listening server、SSH connection、SSH tunnel 候補を表示
 - キー送信、pane/window 選択・削除、session 切替、window 作成、pane 分割、専用セッション `tmux-dashboard` への新規ペイン作成、シェルペイン向け GUI ディレクトリピッカーによる `cd` 実行
 - `DASHBOARD_ALLOWED_ACTIONS` による操作許可の制限
-- ID/password + Bearer token と VPS Nginx mTLS/CRL の多重防御
+- ID/password + Bearer token によるアプリ認証と、Tailscale Serve による tailnet 内限定の HTTPS アクセス（VPS Nginx mTLS/CRL は任意構成）
 - bootstrap、doctor、monitor、test、launchd 運用 script
 
 実装根拠: `backend/tmux_dashboard/collectors.py`, `backend/tmux_dashboard/actions.py`, `scripts/`
@@ -21,7 +21,8 @@ Prerequisites:
 - Python 3
 - Node.js + npm
 - tmux
-- production tunnel を使う場合は autossh と macOS launchd
+- 別端末からアクセスする場合は Tailscale（標準）
+- 任意の VPS/mTLS 構成を使う場合のみ autossh と macOS launchd
 
 非破壊 bootstrap:
 
@@ -98,11 +99,12 @@ cd ..
 ./launchd/render-prod-files.sh
 ```
 
-生成した plist を `~/Library/LaunchAgents/` へ配置して load します。詳細は `launchd/README.md` を参照してください。
+生成した plist を `~/Library/LaunchAgents/` へ配置して load します。詳細は `launchd/README.md` を参照してください。tunnel は任意の VPS/mTLS 構成でのみ使います。
 
 ```bash
 ./launchd/status-prod.sh
-./launchd/restart-prod.sh all
+./launchd/restart-prod.sh backend
+./launchd/restart-prod.sh frontend
 ./launchd/stop-prod.sh all
 ```
 
@@ -113,7 +115,7 @@ cp docker/.env.example docker/.env   # edit credentials, uid/gid, tmux version
 docker compose -f docker/compose.yml --env-file docker/.env up -d --build
 ```
 
-Production (Linux + Tailscale):
+Production (Linux):
 
 ```bash
 cd frontend && npm run build
@@ -121,6 +123,17 @@ cd ..
 bash systemd/install.sh
 systemctl --user start tmux-dashboard-backend tmux-dashboard-frontend
 ```
+
+別端末からのアクセス（標準: Tailscale）:
+
+```bash
+tailscale serve --bg 4000   # Linux。macOS は 10322、Docker は DASHBOARD_PUBLISH_PORT
+tailscale serve status      # アクセス先の HTTPS URL を表示
+```
+
+Linux では、事前に一度だけ `sudo tailscale set --operator=$USER` を実行するか、`tailscale serve --bg` に `sudo` を付けてください。
+
+ビルドから別の Tailscale 端末でのログインまでの手順は `docs/manual/tailscale.md` にまとめています。VPS Nginx + mTLS を使う任意構成は `docs/manual/tunnel-and-nginx.md` を参照してください。
 
 Manual frontend restart on Linux:
 
@@ -130,8 +143,8 @@ cd frontend && npm run restart
 
 ## Design Principles
 
-- **ローカルサービスを直接公開しない**: Flask と Next.js は `127.0.0.1` に bind し、外部アクセスは VPS Nginx と autossh reverse tunnel を経由します。
-- **多重防御**: アプリ認証、login rate limit、mTLS、CRL を組み合わせます。
+- **ローカルサービスを直接公開しない**: production の Flask と Next.js は host の `127.0.0.1` だけで待ち受け、外部アクセスは標準で Tailscale Serve を経由します。VPS Nginx と autossh reverse tunnel は任意構成です。
+- **多重防御**: tailnet への参加、アプリ認証、login rate limit を組み合わせます。任意の VPS 構成では mTLS と CRL も使います。
 - **token を browser JavaScript に渡さない**: Next.js Route Handler が backend token を HttpOnly cookie に保存します。
 - **最小権限の tmux 操作**: action は allowlist で制限し、失敗 response に stdout/stderr を含めません。
 - **機密情報を表示しない**: process/SSH command の password、token、secret、API key、Bearer token をマスクします。
@@ -143,15 +156,15 @@ cd frontend && npm run restart
 ## Architecture
 
 ```text
-[Browser]
+[Browser / Tailscale 端末]
     |
-    | HTTPS + mTLS
+    | HTTPS (tailnet 内)
     v
-[VPS Nginx]
+[Tailscale Serve]
     |
-    | autossh reverse tunnel
+    | HTTP (loopback)
     v
-[Next.js 127.0.0.1:10322 prod / :4000 dev]
+[Next.js 127.0.0.1:4000 Linux prod / 127.0.0.1:10322 macOS prod / :4000 dev]
     |
     | HTTP
     v
@@ -159,15 +172,21 @@ cd frontend && npm run restart
     |
     | tmux / ps / lsof
     v
-[macOS]
+[macOS / Linux]
+```
+
+任意の VPS/mTLS 構成では、Tailscale Serve の代わりに次の経路を使います。
+
+```text
+[Browser] -- HTTPS + mTLS --> [VPS Nginx] -- autossh reverse tunnel --> [Next.js]
 ```
 
 | Layer | Technology |
 |---|---|
 | Frontend | Next.js 15, React 19, TypeScript, MUI 7 |
 | Backend | Python, Flask 3.1, itsdangerous, gunicorn |
-| Runtime | macOS: launchd + autossh / Linux: systemd + Tailscale / Linux: Docker (`docker/`) |
-| External ingress | VPS Nginx, HTTPS, mTLS, CRL |
+| Runtime | macOS: launchd / Linux: systemd / Linux: Docker (`docker/`) |
+| External ingress | 標準: Tailscale Serve (HTTPS) / 任意: autossh + VPS Nginx (HTTPS, mTLS, CRL) |
 
 ## Configuration
 
@@ -179,8 +198,8 @@ Git 追跡対象の template:
 | `backend/.env.prod.example` | backend production |
 | `frontend/.env.dev.example` | Next.js backend 接続先 |
 | `frontend/.env.prod.example` | production backend 接続先 |
-| `tunnel/.env.dev.example` | development reverse tunnel |
-| `tunnel/.env.prod.example` | production reverse tunnel |
+| `tunnel/.env.dev.example` | development reverse tunnel（任意: VPS/mTLS 構成） |
+| `tunnel/.env.prod.example` | production reverse tunnel（任意: VPS/mTLS 構成） |
 
 主要 backend 設定:
 
