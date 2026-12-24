@@ -32,13 +32,23 @@ import { titleIcon } from "../../../lib/titleIcon";
 import { sortSessions } from "../../_components/TmuxPanel";
 import type { PaneTab, SidebarSession, WindowTab } from "./usePanePolling";
 
+type PaneLocation = { sessionName: string; windowLabel: string };
+
+function formatWindowLabel(window: Pick<WindowTab, "index" | "name">): string {
+  return `#${window.index} ${window.name || "(no name)"}`;
+}
+
+function formatPinLocation({ sessionName, windowLabel }: Pick<PinnedPane, "sessionName" | "windowLabel">): string {
+  return windowLabel ? `${sessionName} / ${windowLabel}` : sessionName;
+}
+
 type PaneSwitcherDrawerProps = {
   open: boolean;
   sessionName: string;
   windows: WindowTab[];
   activeWindowId: string;
   currentPaneId: string;
-  dashboardPanes: PaneTab[];
+  dashboardWindows: WindowTab[];
   otherSessions: SidebarSession[];
   // null until a snapshot covering every session has been loaded for this opening.
   snapshotSessions: SidebarSession[] | null;
@@ -59,7 +69,7 @@ export function PaneSwitcherDrawer({
   windows,
   activeWindowId,
   currentPaneId,
-  dashboardPanes,
+  dashboardWindows,
   otherSessions,
   snapshotSessions,
   pinnedPanes,
@@ -113,18 +123,34 @@ export function PaneSwitcherDrawer({
     [selectedWindow]
   );
 
+  const dashboardPanes = useMemo(
+    () =>
+      [...dashboardWindows]
+        .sort((a, b) => a.index - b.index)
+        .flatMap((window) => {
+          const location = { sessionName: DASHBOARD_SESSION_NAME, windowLabel: formatWindowLabel(window) };
+          return [...window.panes]
+            .sort((a, b) => a.index - b.index)
+            .map((pane) => ({ pane, location }));
+        }),
+    [dashboardWindows]
+  );
+
   const livePanes = useMemo(() => {
-    const panes = new Map<string, { pane: PaneTab; sessionName: string }>();
-    const add = (name: string, sessionPanes: PaneTab[]) => {
-      for (const pane of sessionPanes) panes.set(pane.id, { pane, sessionName: name });
+    const panes = new Map<string, { pane: PaneTab; location: PaneLocation }>();
+    const add = (name: string, sessionWindows: WindowTab[]) => {
+      for (const window of sessionWindows) {
+        const location = { sessionName: name, windowLabel: formatWindowLabel(window) };
+        for (const pane of window.panes) panes.set(pane.id, { pane, location });
+      }
     };
     for (const session of snapshotSessions ?? []) {
-      add(session.name, session.windows.flatMap((window) => window.panes));
+      add(session.name, session.windows);
     }
-    add(sessionName, windows.flatMap((window) => window.panes));
-    add(DASHBOARD_SESSION_NAME, dashboardPanes);
+    add(sessionName, windows);
+    add(DASHBOARD_SESSION_NAME, dashboardWindows);
     return panes;
-  }, [snapshotSessions, sessionName, windows, dashboardPanes]);
+  }, [snapshotSessions, sessionName, windows, dashboardWindows]);
 
   function handleClose() {
     setManualWindowId(null);
@@ -152,12 +178,12 @@ export function PaneSwitcherDrawer({
     );
   }
 
-  function renderPaneItem(pane: PaneTab, paneSessionName: string, showSession = false) {
+  function renderPaneItem(pane: PaneTab, location: PaneLocation, showLocation = false) {
     const isCurrent = pane.id === currentPaneId;
     const pin = {
       paneId: pane.id,
       pid: pane.pid,
-      sessionName: paneSessionName,
+      ...location,
       title: pane.title,
     };
     return (
@@ -174,9 +200,9 @@ export function PaneSwitcherDrawer({
             bgcolor: isCurrent ? "#EDF5FF" : "background.paper",
           }}
         >
-          {showSession ? (
+          {showLocation ? (
             <Typography variant="caption" color="text.secondary" sx={{ overflowWrap: "anywhere" }}>
-              {paneSessionName}
+              {formatPinLocation(location)}
             </Typography>
           ) : null}
           <Stack direction="row" spacing={0.75} alignItems="center" flexWrap="wrap" useFlexGap sx={{ mb: 0.5 }}>
@@ -204,19 +230,19 @@ export function PaneSwitcherDrawer({
   function renderPinnedItem(pin: PinnedPane) {
     const live = livePanes.get(pin.paneId);
     if (live && live.pane.pid === pin.pid) {
-      return renderPaneItem(live.pane, live.sessionName, true);
+      return renderPaneItem(live.pane, live.location, true);
     }
 
     // Without a snapshot the pane may still be alive in a session that has not been loaded.
-    const status = snapshotSessions ? "終了済み" : "状態を確認中";
+    const status = snapshotSessions ? "Ended" : "Checking";
     return (
       <ListItem
         key={`${pin.paneId}:${pin.pid}`}
         secondaryAction={renderPinButton(pin)}
-        sx={{ display: "block", p: 1.25, border: "1px dashed", borderColor: "divider", borderRadius: 1.5 }}
+        sx={{ display: "block", p: 1.25, pr: 6, border: "1px dashed", borderColor: "divider", borderRadius: 1.5 }}
       >
         <Typography variant="caption" color="text.secondary" sx={{ overflowWrap: "anywhere" }}>
-          {pin.sessionName}
+          {formatPinLocation(pin)}
         </Typography>
         <Stack direction="row" spacing={0.75} alignItems="center" flexWrap="wrap" useFlexGap>
           <Chip size="small" label={pin.paneId} />
@@ -286,7 +312,7 @@ export function PaneSwitcherDrawer({
 
           {dashboardPanes.length > 0 ? (
             <List disablePadding sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
-              {dashboardPanes.map((pane) => renderPaneItem(pane, DASHBOARD_SESSION_NAME))}
+              {dashboardPanes.map(({ pane, location }) => renderPaneItem(pane, location))}
             </List>
           ) : (
             <Typography variant="caption" color="text.secondary">
@@ -299,7 +325,7 @@ export function PaneSwitcherDrawer({
 
         {pinSaveFailed ? (
           <Alert severity="warning" sx={{ m: 2 }}>
-            ピン留めをブラウザに保存できませんでした。ページを閉じると変更は失われます。
+            Failed to save pins to browser storage. Changes will be lost when the sidebar is reopened.
           </Alert>
         ) : null}
 
@@ -307,7 +333,7 @@ export function PaneSwitcherDrawer({
           <>
             <Box component="section" aria-labelledby="pinned-panes-heading" sx={{ p: 2 }}>
               <Typography id="pinned-panes-heading" variant="subtitle1" fontWeight={700} sx={{ mb: 1 }}>
-                ピン留め ({pinnedPanes.length})
+                Pinned ({pinnedPanes.length})
               </Typography>
               <List disablePadding sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
                 {pinnedPanes.map(renderPinnedItem)}
@@ -373,7 +399,7 @@ export function PaneSwitcherDrawer({
               >
                 {sortedWindows.map((window) => (
                   <MenuItem key={window.id} value={window.id}>
-                    {`#${window.index} ${window.name || "(no name)"}`}
+                    {formatWindowLabel(window)}
                   </MenuItem>
                 ))}
               </Select>
@@ -383,7 +409,14 @@ export function PaneSwitcherDrawer({
               Panes ({sortedPanes.length})
             </Typography>
             <List disablePadding sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
-              {sortedPanes.map((pane) => renderPaneItem(pane, lowerSessionTitle))}
+              {selectedWindow
+                ? sortedPanes.map((pane) =>
+                    renderPaneItem(pane, {
+                      sessionName: lowerSessionTitle,
+                      windowLabel: formatWindowLabel(selectedWindow),
+                    })
+                  )
+                : null}
             </List>
           </Box>
         )}

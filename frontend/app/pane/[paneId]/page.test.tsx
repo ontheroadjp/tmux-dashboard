@@ -703,12 +703,15 @@ describe("PanePage", () => {
       const fetchSnapshotSpy = mockApi();
       const first = renderPanePage();
       await openSidebar(user);
-      expect(screen.queryByRole("region", { name: /ピン留め/ })).not.toBeInTheDocument();
+      expect(screen.queryByRole("region", { name: /Pinned/ })).not.toBeInTheDocument();
 
       await user.click(screen.getByRole("button", { name: "Pin pane %2" }));
-      const section = screen.getByRole("region", { name: "ピン留め (1)" });
+      const section = screen.getByRole("region", { name: "Pinned (1)" });
       expect(within(section).getByText("shell")).toBeInTheDocument();
-      expect(within(section).getByText("dev")).toBeInTheDocument();
+      expect(within(section).getByText("dev / #0 editor")).toBeInTheDocument();
+      expect(JSON.parse(window.localStorage.getItem(PINNED_PANES_STORAGE_KEY) ?? "[]")).toEqual([
+        { paneId: "%2", pid: "101", sessionName: "dev", windowLabel: "#0 editor", title: "shell" },
+      ]);
       expect(screen.getAllByText("shell")).toHaveLength(2);
       expect(
         screen.getByText(api.DASHBOARD_SESSION_NAME).compareDocumentPosition(section)
@@ -723,21 +726,23 @@ describe("PanePage", () => {
       first.unmount();
       renderPanePage();
       await openSidebar(user);
-      const restored = screen.getByRole("region", { name: "ピン留め (1)" });
+      const restored = screen.getByRole("region", { name: "Pinned (1)" });
       await user.click(within(restored).getByRole("button", { name: "Unpin pane %2" }));
-      expect(screen.queryByRole("region", { name: /ピン留め/ })).not.toBeInTheDocument();
+      expect(screen.queryByRole("region", { name: /Pinned/ })).not.toBeInTheDocument();
       expect(window.localStorage.getItem(PINNED_PANES_STORAGE_KEY)).toBe("[]");
     });
 
     it("resolves a pin from another session with one snapshot and navigates to it", async () => {
       const user = userEvent.setup();
-      storePins([remotePin]);
+      storePins([{ ...remotePin, windowLabel: "#7 old name" }]);
       const fetchSnapshotSpy = mockApi();
       renderPanePage();
       await openSidebar(user);
 
-      const section = screen.getByRole("region", { name: "ピン留め (1)" });
-      await user.click(await within(section).findByText("cmd: htop"));
+      const section = screen.getByRole("region", { name: "Pinned (1)" });
+      // The stored label is only a fallback; a live pane shows its current window.
+      expect(await within(section).findByText("ops / #0 mon")).toBeInTheDocument();
+      await user.click(within(section).getByText("cmd: htop"));
       expect(fetchSnapshotSpy).toHaveBeenCalledTimes(1);
       expect(pushMock).toHaveBeenCalledWith("/pane/%2520");
     });
@@ -746,21 +751,23 @@ describe("PanePage", () => {
       const user = userEvent.setup();
       storePins([
         { paneId: "%99", pid: "1", sessionName: "gone", title: "old job" },
-        { ...remotePin, pid: "299" },
+        { ...remotePin, pid: "299", windowLabel: "#4 batch" },
       ]);
       mockApi();
       renderPanePage();
       await openSidebar(user);
 
-      const section = screen.getByRole("region", { name: "ピン留め (2)" });
-      expect(await within(section).findAllByText("終了済み")).toHaveLength(2);
+      const section = screen.getByRole("region", { name: "Pinned (2)" });
+      expect(await within(section).findAllByText("Ended")).toHaveLength(2);
       expect(within(section).queryByText("cmd: htop")).not.toBeInTheDocument();
+      expect(within(section).getByText("gone")).toBeInTheDocument();
+      expect(within(section).getByText("ops / #4 batch")).toBeInTheDocument();
       expect(within(section).getAllByRole("button").map((button) => button.getAttribute("aria-label"))).toEqual([
         "Unpin pane %99",
         "Unpin pane %20",
       ]);
       await user.click(within(section).getByRole("button", { name: "Unpin pane %99" }));
-      expect(screen.getByRole("region", { name: "ピン留め (1)" })).toBeInTheDocument();
+      expect(screen.getByRole("region", { name: "Pinned (1)" })).toBeInTheDocument();
     });
 
     it("does not report pins as ended when the snapshot fails", async () => {
@@ -772,8 +779,8 @@ describe("PanePage", () => {
       await openSidebar(user);
 
       await waitFor(() => expect(fetchSnapshotSpy).toHaveBeenCalled());
-      expect(screen.getByText("状態を確認中")).toBeInTheDocument();
-      expect(screen.queryByText("終了済み")).not.toBeInTheDocument();
+      expect(screen.getByText("Checking")).toBeInTheDocument();
+      expect(screen.queryByText("Ended")).not.toBeInTheDocument();
     });
 
     it("warns when pins cannot be saved", async () => {
@@ -786,7 +793,7 @@ describe("PanePage", () => {
       });
 
       await user.click(screen.getByRole("button", { name: "Pin pane %2" }));
-      expect(screen.getByRole("alert")).toHaveTextContent("保存できませんでした");
+      expect(screen.getByRole("alert")).toHaveTextContent("Changes will be lost when the sidebar is reopened");
     });
   });
 

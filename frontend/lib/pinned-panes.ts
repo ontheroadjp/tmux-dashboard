@@ -1,10 +1,12 @@
 export const PINNED_PANES_STORAGE_KEY = "tmux-dashboard.pinned-panes.v1";
 
-// sessionName and title are kept only to label a pin whose pane can no longer be found.
+// sessionName, windowLabel and title are kept only to label a pin whose pane can no longer be found.
 export type PinnedPane = {
   paneId: string;
   pid: string;
   sessionName: string;
+  // Missing in pins saved before window labels were recorded (#120).
+  windowLabel?: string;
   title: string;
 };
 
@@ -25,6 +27,7 @@ function isPinnedPane(value: unknown): value is PinnedPane {
     entry.paneId !== "" &&
     typeof entry.pid === "string" &&
     typeof entry.sessionName === "string" &&
+    (entry.windowLabel === undefined || typeof entry.windowLabel === "string") &&
     typeof entry.title === "string"
   );
 }
@@ -47,9 +50,9 @@ export function parsePinnedPanes(raw: string | null): PinnedPane[] | null {
   }
 
   const pins: PinnedPane[] = [];
-  for (const { paneId, pid, sessionName, title } of decoded) {
+  for (const { paneId, pid, sessionName, windowLabel, title } of decoded) {
     if (!isPanePinned(pins, { paneId, pid })) {
-      pins.push({ paneId, pid, sessionName, title });
+      pins.push({ paneId, pid, sessionName, ...(windowLabel !== undefined && { windowLabel }), title });
     }
   }
   return pins;
