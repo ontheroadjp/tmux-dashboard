@@ -9,12 +9,14 @@ Flask アプリケーション上の全 `/api/*` エンドポイント、CORS �
 - `POST /api/auth/login` / `GET /api/auth/session` / `POST /api/auth/logout`: 認証セッション管理。ループバックプロキシ経由時は `X-Real-IP` を優先し、`X-Forwarded-For` をフォールバックとしてレート制限キーに用いる。
 - `GET /api/snapshot`: tmux 状態・ネットワーク状態・`allowed_actions` を一括返却（トップページ用）。
 - `GET /api/panes/<pane_id>`: 指定ペインの詳細・出力に加え、インメモリの `allowed_actions`（ソート済みリスト）を同梱して返却する。未存在時は `404`。
+- 上記 2 つの `GET` は `_conditional_json_response` で weak `ETag` を付け、`If-None-Match` が一致すれば `304` を返す。
 - `GET /api/sessions/<session_name>/windows`: 指定セッションのウィンドウ・ペイン一覧のみを軽量に返却する（ネットワーク収集や他セッション収集なし）。未存在時は `404`。
 - `GET /api/directories`: 認証必須の読み取り専用ディレクトリ一覧取得。`path` と `include_hidden` クエリを `list_directories_fn` へ渡し、正規化パス・親パス・サブディレクトリ一覧、またはサニタイズ済み構造化エラーを返却する。
 - `POST /api/actions/<action>`: `cfg.allowed_actions` に含まれるアクションのみ実行し、失敗時は内部出力を伏せたサニタイズ済み `400` レスポンスを返す。
 
 ## 重要な設計判断とその理由
 - `GET /api/panes/<pane_id>` に `allowed_actions` を同梱することで、ペイン詳細画面の 3 秒ポーリングから `/api/snapshot` への依存を除去し、追加 HTTP リクエストなしでアクション権限ゲートを維持している。
+- 毎秒変化する `process.elapsed` を `ETag` の計算から除き、内容が同じポーリングを `304` にする。body が完全一致しない場合があるため weak `ETag` を使う。
 - `GET /api/sessions/<session_name>/windows` を独立エンドポイントとすることで、`PaneSwitcherDrawer` 開放時のみ対象セッションの tmux 一覧をオンデマンド取得できる。
 
 ## 統合ポイント
@@ -23,7 +25,7 @@ Flask アプリケーション上の全 `/api/*` エンドポイント、CORS �
 - テスト: `backend/tests/test_app.py`
 
 ## 根拠コード
-- `backend/tmux_dashboard/routes.py:59-208`
+- `backend/tmux_dashboard/routes.py:15-239`
 
 ## 変更履歴（git log より自動生成）
 

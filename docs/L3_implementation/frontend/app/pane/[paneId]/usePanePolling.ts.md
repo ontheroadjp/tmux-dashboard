@@ -17,7 +17,7 @@
 - `sessionWindows` は取得済みの同一セッション一覧（`fetchedSessionWindows`）を基に、現在表示中ウィンドウ（`detail.window` / `detail.pane`）が未反映でもフォールバック補完して返す。
 - 取得失敗時のメッセージが `"unauthorized"` の場合は `onUnauthorized()` を呼び出す。
 - `useDocumentVisibility()` でブラウザタブの可視状態を監視し、`!isAuthenticated || !isVisible || pollingPaused` の間（未認証・タブ非表示・入力欄フォーカス中）は `setInterval` を解除してポーリングを停止する。タブが再表示された際は `!pollingPaused` の場合のみ即座に `load(targetPaneId)` を実行しポーリングを再開する。
-- `refreshPane(targetPaneId, inBackground)` は次回 `loadId`（`nextLoadRef.current + 1`）を返し、キー送信後のフォローアップ表示条件（`outputLoad >= pendingInput.afterLoad`）の基準として利用される。
+- `refreshPane(targetPaneId, inBackground)` は次回 `loadId`（`nextLoadRef.current + 1`）を返し、キー送信後のフォローアップ表示条件（`outputLoad >= pendingInput.afterLoad`）の基準として利用される。`outputLoad` はこの基準に達していない間だけ更新し、内容が同じポーリングでの再描画を防ぐ。
 
 ## 統合ポイント
 - 呼び出し元: `frontend/app/pane/[paneId]/page.tsx`

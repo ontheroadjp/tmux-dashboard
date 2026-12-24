@@ -31,7 +31,7 @@
 | `backend/tmux_dashboard/app.py` | application factory と依存注入 | `backend/tmux_dashboard/app.py:12-26` |
 | `backend/tmux_dashboard/config.py` | env file 読込と typed config | `backend/tmux_dashboard/config.py:21-120` |
 | `backend/tmux_dashboard/auth.py` | token 発行・検証と login rate limit | `backend/tmux_dashboard/auth.py:12-55` |
-| `backend/tmux_dashboard/routes.py` | HTTP endpoint と認証境界 | `backend/tmux_dashboard/routes.py:59-208` |
+| `backend/tmux_dashboard/routes.py` | HTTP endpoint と認証境界 | `backend/tmux_dashboard/routes.py:90-239` |
 | `backend/tmux_dashboard/collectors.py` | tmux、ps、lsof の read 処理 | `backend/tmux_dashboard/collectors.py:24-508` |
 | `backend/tmux_dashboard/directories.py` | 読み取り専用ディレクトリ一覧取得とエラーサニタイズ | `backend/tmux_dashboard/directories.py:1-88` |
 | `backend/tmux_dashboard/actions.py` | tmux write 操作の dispatch | `backend/tmux_dashboard/actions.py:9-163` |
@@ -51,7 +51,7 @@
 | `frontend/app/pane/[paneId]/CommandDialog.tsx` | コマンドポップアップ（コマンド選択・タブ/コマンド編集 UI） | `frontend/app/pane/[paneId]/CommandDialog.tsx` |
 | `frontend/app/pane/[paneId]/DirectoryPickerDialog.tsx` | シェルペイン向け 2 タブ構成（Directory List / Bookmarks）の GUI ディレクトリピッカーダイアログ | `frontend/app/pane/[paneId]/DirectoryPickerDialog.tsx` |
 | `frontend/app/api/` | backend proxy と cookie session（`/api/directories` を含む） | `frontend/app/api/_shared.ts`, `frontend/app/api/auth/login/route.ts`, `frontend/app/api/directories/route.ts` |
-| `frontend/lib/api.ts` | browser-side API client と型定義 | `frontend/lib/api.ts:1-328` |
+| `frontend/lib/api.ts` | browser-side API client と型定義 | `frontend/lib/api.ts:1-372` |
 | `frontend/lib/shell.ts` | 認識対象シェル判定とシングルクォートエスケープ付き `cd` コマンド生成 | `frontend/lib/shell.ts:1-30` |
 | `frontend/lib/useAuthSession.ts` | トップ画面・ペイン詳細画面で共有する認証セッション状態フック | `frontend/lib/useAuthSession.ts:1-96` |
 | `frontend/lib/useDocumentVisibility.ts` | トップ画面・ペイン詳細画面で共有するブラウザタブ可視状態フック | `frontend/lib/useDocumentVisibility.ts:1-22` |
