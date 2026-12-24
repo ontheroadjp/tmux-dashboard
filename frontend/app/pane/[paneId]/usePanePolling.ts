@@ -10,6 +10,7 @@ import {
   type PaneDetail,
   type Snapshot,
 } from "../../../lib/api";
+import { loadPinnedPanes } from "../../../lib/pinned-panes";
 import { useDocumentVisibility } from "../../../lib/useDocumentVisibility";
 
 const POLL_MS = 3000;
@@ -56,6 +57,7 @@ export function usePanePolling({
   } | null>(null);
   const [fetchedDashboardPanes, setFetchedDashboardPanes] = useState<PaneTab[]>([]);
   const [otherSessions, setOtherSessions] = useState<SidebarSession[]>([]);
+  const [snapshotSessions, setSnapshotSessions] = useState<SidebarSession[] | null>(null);
   const [activePaneId, setActivePaneId] = useState("");
   const [allowedActions, setAllowedActions] = useState<string[]>([]);
   const [error, setError] = useState("");
@@ -191,6 +193,7 @@ export function usePanePolling({
           if (cancelled || requestId !== windowsLoadRef.current) return;
 
           const sessions = snapshot.tmux.sessions;
+          setSnapshotSessions(sessions);
           const dashboardSession = sessions.find(
             (session) => session.name === DASHBOARD_SESSION_NAME
           );
@@ -236,6 +239,14 @@ export function usePanePolling({
           dashboardData ? flattenSessionPanes(dashboardData.windows) : []
         );
         setOtherSessions([]);
+
+        // Pins can live in any session, which only the snapshot covers. It is slower than the
+        // window lists, so it runs after them and only when there is a pin to resolve (#118).
+        if (loadPinnedPanes().length > 0) {
+          const snapshot = await fetchSnapshot();
+          if (cancelled || requestId !== windowsLoadRef.current) return;
+          setSnapshotSessions(snapshot.tmux.sessions);
+        }
       } catch (e) {
         if (cancelled || requestId !== windowsLoadRef.current) return;
 
@@ -250,6 +261,8 @@ export function usePanePolling({
 
     return () => {
       cancelled = true;
+      // An old snapshot would report panes created after it as ended on the next open.
+      setSnapshotSessions(null);
     };
   }, [drawerOpen, isAuthenticated, currentSessionName, onUnauthorized]);
 
@@ -259,6 +272,7 @@ export function usePanePolling({
     sessionWindows,
     dashboardPanes,
     otherSessions,
+    snapshotSessions,
     actionPaneId,
     allowed,
     outputLoad,

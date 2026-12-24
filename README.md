@@ -7,6 +7,7 @@
 - tmux session / window / pane の状態を 3 秒 polling で表示
 - pane PID の process 情報と直近出力を表示
 - listening server、SSH connection、SSH tunnel 候補を表示
+- ペイン詳細画面のサイドバーに任意の pane をピン留めして常時表示（ブラウザごとに保存）
 - キー送信、pane/window 選択・削除、session 切替、window 作成、pane 分割、専用セッション `tmux-dashboard` への新規ペイン作成、シェルペイン向け GUI ディレクトリピッカーによる `cd` 実行
 - `DASHBOARD_ALLOWED_ACTIONS` による操作許可の制限
 - ID/password + Bearer token によるアプリ認証と、Tailscale Serve による tailnet 内限定の HTTPS アクセス（VPS Nginx mTLS/CRL は任意構成）
