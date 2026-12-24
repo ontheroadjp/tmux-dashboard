@@ -100,6 +100,79 @@ describe("fetchSnapshot", () => {
   });
 });
 
+describe("conditional polling requests", () => {
+  function etagResponse(body: unknown, etag: string): Response {
+    return new Response(JSON.stringify(body), { status: 200, headers: { ETag: etag } });
+  }
+
+  function notModified(): Response {
+    return new Response(null, { status: 304 });
+  }
+
+  function stubFetch(...responses: Response[]) {
+    const fetchMock = vi.fn();
+    responses.forEach((response) => fetchMock.mockResolvedValueOnce(response));
+    vi.stubGlobal("fetch", fetchMock);
+    return fetchMock;
+  }
+
+  afterEach(async () => {
+    stubFetch(jsonResponse({ ok: true }));
+    await logout();
+  });
+
+  it.each([
+    ["fetchSnapshot", () => fetchSnapshot(), "/api/snapshot"],
+    ["fetchPaneDetail", () => fetchPaneDetail("%1"), "/api/panes/%251"],
+  ])("%s sends the last ETag and returns the same object on 304", async (_name, request, url) => {
+    const fetchMock = stubFetch(
+      etagResponse({ allowed_actions: ["a"] }, 'W/"1"'),
+      notModified(),
+      etagResponse({ allowed_actions: ["b"] }, 'W/"2"')
+    );
+
+    const first = await request();
+    const second = await request();
+    const third = await request();
+
+    expect(fetchMock).toHaveBeenNthCalledWith(1, url, { cache: "no-store" });
+    expect(fetchMock).toHaveBeenNthCalledWith(2, url, {
+      cache: "no-store",
+      headers: { "If-None-Match": 'W/"1"' },
+    });
+    expect(second).toBe(first);
+    expect(third.allowed_actions).toEqual(["b"]);
+  });
+
+  it("does not reuse an ETag for a different pane", async () => {
+    const fetchMock = stubFetch(etagResponse({}, 'W/"1"'), etagResponse({}, 'W/"2"'));
+
+    await fetchPaneDetail("%1");
+    await fetchPaneDetail("%2");
+
+    expect(fetchMock).toHaveBeenLastCalledWith("/api/panes/%252", { cache: "no-store" });
+  });
+
+  it("drops cached responses on logout and on 401", async () => {
+    const fetchMock = stubFetch(
+      etagResponse({}, 'W/"1"'),
+      jsonResponse({ ok: true }),
+      etagResponse({}, 'W/"2"'),
+      jsonResponse({}, 401),
+      etagResponse({}, 'W/"3"')
+    );
+
+    await fetchSnapshot();
+    await logout();
+    await fetchSnapshot();
+    expect(fetchMock).toHaveBeenLastCalledWith("/api/snapshot", { cache: "no-store" });
+
+    await expect(fetchSnapshot()).rejects.toThrow("unauthorized");
+    await fetchSnapshot();
+    expect(fetchMock).toHaveBeenLastCalledWith("/api/snapshot", { cache: "no-store" });
+  });
+});
+
 describe("fetchPaneDetail", () => {
   it("encodes paneId and normalizes output_ansi", async () => {
     const fetchMock = vi.fn().mockResolvedValue(

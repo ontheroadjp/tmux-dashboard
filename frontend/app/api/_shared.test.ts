@@ -145,6 +145,38 @@ describe("proxyToBackend", () => {
     await expect(res.text()).resolves.toBe('{"ok":true}');
   });
 
+  it("forwards If-None-Match and passes a 304 through with its ETag and no body", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(new Response(null, { status: 304, headers: { ETag: 'W/"abc"' } }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const req = new NextRequest("http://localhost/api/snapshot", {
+      headers: { cookie: `${AUTH_COOKIE_NAME}=tok-abc`, "If-None-Match": 'W/"abc"' },
+    });
+    const res = await proxyToBackend(req, "/api/snapshot");
+
+    expect(fetchMock).toHaveBeenCalledWith(`${BACKEND_API_BASE}/api/snapshot`, {
+      cache: "no-store",
+      headers: { Authorization: "Bearer tok-abc", "If-None-Match": 'W/"abc"' },
+    });
+    expect(res.status).toBe(304);
+    expect(res.headers.get("etag")).toBe('W/"abc"');
+    expect(res.body).toBeNull();
+  });
+
+  it("propagates the backend ETag on 200 responses", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(new Response("{}", { status: 200, headers: { ETag: 'W/"abc"' } }))
+    );
+
+    const res = await proxyToBackend(new NextRequest("http://localhost/api/snapshot"), "/api/snapshot");
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get("etag")).toBe('W/"abc"');
+  });
+
   it("proxies POST requests with JSON body and defaults missing content-type", async () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response('{"returncode":0}', { status: 201 }));
     vi.stubGlobal("fetch", fetchMock);

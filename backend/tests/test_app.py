@@ -1,5 +1,7 @@
 from types import SimpleNamespace
 
+import pytest
+
 from tmux_dashboard.app import create_app
 from tmux_dashboard.config import load_config
 from tmux_dashboard.routes import _resolve_client_ip
@@ -265,6 +267,79 @@ def test_pane_detail_returns_detail(monkeypatch):
     assert payload["pane"]["id"] == "%1"
     assert "line1" in payload["output"]
     assert payload["allowed_actions"] == ["select_pane", "send_keys"]
+
+
+def _pane_detail_payload(*, elapsed: str = "00:01", output: str = "line1\n") -> dict[str, object]:
+    return {
+        "session": {"name": "s0", "attached": True},
+        "window": {"id": "@1", "index": 0, "name": "w0", "active": True},
+        "pane": {"id": "%1", "index": 0, "process": {"command": "zsh", "elapsed": elapsed}},
+        "output": output,
+    }
+
+
+def _tmux_state_payload(*, elapsed: str = "00:01", title: str = "t") -> dict[str, object]:
+    pane = {"id": "%1", "title": title, "process": {"command": "zsh", "elapsed": elapsed}}
+    return {"running": True, "sessions": [{"name": "s0", "windows": [{"id": "@1", "panes": [pane]}]}]}
+
+
+@pytest.mark.parametrize(
+    ("path", "collector", "initial", "only_elapsed_changed", "content_changed"),
+    [
+        (
+            "/api/panes/%251",
+            "collect_pane_detail",
+            _pane_detail_payload(),
+            _pane_detail_payload(elapsed="00:04"),
+            _pane_detail_payload(output="line2\n"),
+        ),
+        (
+            "/api/snapshot",
+            "collect_tmux_state",
+            _tmux_state_payload(),
+            _tmux_state_payload(elapsed="00:04"),
+            _tmux_state_payload(title="changed"),
+        ),
+    ],
+)
+def test_polling_endpoints_support_conditional_requests(
+    monkeypatch, path, collector, initial, only_elapsed_changed, content_changed
+):
+    current = {"value": initial}
+    monkeypatch.setattr("tmux_dashboard.app.collect_network_state", lambda: {})
+    monkeypatch.setattr(f"tmux_dashboard.app.{collector}", lambda *_args: current["value"])
+    client = create_app().test_client()
+    headers = {"Authorization": f"Bearer {_login_and_get_token(client)}"}
+
+    first = client.get(path, headers=headers)
+    assert first.status_code == 200
+    assert "elapsed" in first.get_data(as_text=True)
+    etag = first.headers["ETag"]
+    assert etag.startswith('W/"')
+    conditional = {**headers, "If-None-Match": etag}
+
+    current["value"] = only_elapsed_changed
+    unchanged = client.get(path, headers=conditional)
+    assert unchanged.status_code == 304
+    assert unchanged.data == b""
+    assert unchanged.headers["ETag"] == etag
+
+    current["value"] = content_changed
+    changed = client.get(path, headers=conditional)
+    assert changed.status_code == 200
+    assert changed.headers["ETag"] != etag
+
+    assert client.get(path, headers={"If-None-Match": etag}).status_code == 401
+
+
+def test_cors_allows_conditional_requests(monkeypatch):
+    monkeypatch.setenv("DASHBOARD_CORS_ORIGINS", "http://localhost:3000")
+    client = create_app().test_client()
+
+    resp = client.options("/api/snapshot", headers={"Origin": "http://localhost:3000"})
+
+    assert "If-None-Match" in resp.headers["Access-Control-Allow-Headers"]
+    assert resp.headers["Access-Control-Expose-Headers"] == "ETag"
 
 
 def test_session_windows_requires_auth():

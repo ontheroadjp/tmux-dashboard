@@ -65,6 +65,7 @@ export function usePanePolling({
   const selectedPaneRef = useRef<PaneSelection>({ paneId: paneIdParam });
   const nextLoadRef = useRef(0);
   const appliedLoadRef = useRef(0);
+  const refreshAfterRef = useRef(0);
   const windowsLoadRef = useRef(0);
 
   const actionPaneId = activePaneId || detail?.pane.id || paneIdParam;
@@ -125,7 +126,10 @@ export function usePanePolling({
       appliedLoadRef.current = loadId;
       setDetail(paneDetail);
       setLoadedSelection(selection);
-      setOutputLoad(loadId);
+      // Only a requested refresh waits on outputLoad; advancing it on every poll would re-render
+      // the page even when the response is unchanged (#93).
+      const refreshAfter = refreshAfterRef.current;
+      setOutputLoad((current) => (current >= refreshAfter ? current : loadId));
       setAllowedActions(paneDetail.allowed_actions ?? []);
     } catch (e) {
       if (selection !== selectedPaneRef.current || loadId < appliedLoadRef.current) return;
@@ -141,6 +145,7 @@ export function usePanePolling({
 
   const refreshPane = useCallback(async (targetPaneId: string, inBackground = false): Promise<number> => {
     const refreshAfter = nextLoadRef.current + 1;
+    refreshAfterRef.current = refreshAfter;
     if (inBackground) {
       void load(targetPaneId);
     } else {

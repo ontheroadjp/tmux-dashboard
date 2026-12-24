@@ -63,7 +63,7 @@ tracked shell は Bash と `set -euo pipefail` を使用する。
 - Next.js Route Handler が同じ method/path を中継することを確認する。
 - action 追加時は `DEFAULT_ACTIONS`、`ACTION_HANDLERS`、test、API docs を同時に確認する。
 
-根拠: `backend/tmux_dashboard/routes.py:82-182`, `frontend/app/api/`, `backend/tmux_dashboard/config.py:8-18`, `backend/tmux_dashboard/actions.py:146-163`
+根拠: `backend/tmux_dashboard/routes.py:112-214`, `frontend/app/api/`, `backend/tmux_dashboard/config.py:8-18`, `backend/tmux_dashboard/actions.py:146-163`
 
 ### Configuration
 
