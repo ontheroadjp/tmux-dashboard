@@ -6,15 +6,15 @@
 - 選択中ペインの詳細（`fetchPaneDetail`）のみを 3 秒間隔（`POLL_MS = 3000`）でポーリングし、通常ポーリングでは `/api/snapshot` を呼び出さない。
 - `PaneSwitcherDrawer` が開かれたとき（`drawerOpen === true`）のみオンデマンドでサイドバー用データを取得する。
   - 非 `tmux-dashboard` セッション表示時: `fetchSessionWindows(currentSessionName)` と `fetchSessionWindows("tmux-dashboard")` を並列実行する（`tmux-dashboard` 未作成による 404 は空配列として扱う）。
-  - `tmux-dashboard` セッション表示時: `fetchSnapshot()` をオンデマンドで 1 回実行し、`tmux-dashboard` ペイン一覧（`dashboardPanes`）と非 `tmux-dashboard` セッション一覧（`otherSessions`）を取得する。
+  - `tmux-dashboard` セッション表示時: `fetchSnapshot()` をオンデマンドで 1 回実行し、`tmux-dashboard` のウィンドウ・ペイン一覧（`dashboardWindows`）と非 `tmux-dashboard` セッション一覧（`otherSessions`）を取得する。
   - 非 `tmux-dashboard` セッション表示時にピン（`loadPinnedPanes()`）が 1 件以上あれば、上記の反映後に `fetchSnapshot()` を 1 回実行し、全セッション（`snapshotSessions`）を取得する。ピンが別セッションにある場合の解決に使う。
 - ペイン切り替えや非同期応答の追い越しによる古いデータの適用を防ぐ（レース制御）。
-- 対象ペイン ID の単一解決結果（`actionPaneId`）、`fetchPaneDetail` から取得した許可アクション集合（`allowed`）、セッション内のウィンドウ一覧（`sessionWindows`）、専用セッションのペイン一覧（`dashboardPanes`）、他セッション一覧（`otherSessions`）、snapshot の全セッション（`snapshotSessions`、未取得時は `null`）を提供する。
+- 対象ペイン ID の単一解決結果（`actionPaneId`）、`fetchPaneDetail` から取得した許可アクション集合（`allowed`）、セッション内のウィンドウ一覧（`sessionWindows`）、専用セッションのウィンドウ・ペイン一覧（`dashboardWindows`）、他セッション一覧（`otherSessions`）、snapshot の全セッション（`snapshotSessions`、未取得時は `null`）を提供する。
 
 ## 動作の概要と主要な判定ロジック・フロー
 - `paneIdParam` が変化すると `selectPane(paneIdParam)` で `selectedPaneRef` と `activePaneId` を更新し、選択が変わった場合のみ `onSelectionChange` を呼び出す。
 - `load(targetPaneId)` は `fetchPaneDetail(targetPaneId)` のみを呼び出し、`selectedPaneRef.current` と `nextLoadRef` / `appliedLoadRef` を照合して古い応答を破棄する。`allowedActions` は `paneDetail.allowed_actions ?? []` から更新する。
-- `drawerOpen && isAuthenticated && currentSessionName` が成立したとき、`fetchSessionWindows(currentSessionName)` をオンデマンド実行し、`windowsLoadRef` とキャンセルフラグでレース制御する。ドロワーを閉じると `snapshotSessions` を `null` に戻し、古い snapshot で新しいペインを終了済みと誤判定しないようにする。
+- `drawerOpen && isAuthenticated && currentSessionName` が成立したとき、`fetchSessionWindows(currentSessionName)` をオンデマンド実行し、`windowsLoadRef` とキャンセルフラグでレース制御する。取得開始時に `snapshotSessions` を `null` に戻し、古い snapshot で新しいペインを終了済みと誤判定しないようにする。閉じるアニメーション中の表示を保つため、閉じるときには戻さない。
 - `sessionWindows` は取得済みの同一セッション一覧（`fetchedSessionWindows`）を基に、現在表示中ウィンドウ（`detail.window` / `detail.pane`）が未反映でもフォールバック補完して返す。
 - 取得失敗時のメッセージが `"unauthorized"` の場合は `onUnauthorized()` を呼び出す。
 - `useDocumentVisibility()` でブラウザタブの可視状態を監視し、`!isAuthenticated || !isVisible || pollingPaused` の間（未認証・タブ非表示・入力欄フォーカス中）は `setInterval` を解除してポーリングを停止する。タブが再表示された際は `!pollingPaused` の場合のみ即座に `load(targetPaneId)` を実行しポーリングを再開する。
@@ -26,7 +26,7 @@
 - 公開型: `PaneTab`, `PaneSelection`, `WindowTab`
 
 ## 根拠コード
-- `frontend/app/pane/[paneId]/usePanePolling.ts:1-286`
+- `frontend/app/pane/[paneId]/usePanePolling.ts:1-284`
 
 ## 変更履歴（git log より自動生成）
 
