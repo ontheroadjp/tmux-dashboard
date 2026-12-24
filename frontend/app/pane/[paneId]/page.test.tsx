@@ -708,7 +708,11 @@ describe("PanePage", () => {
       await user.click(screen.getByRole("button", { name: "Pin pane %2" }));
       const section = screen.getByRole("region", { name: "Pinned (1)" });
       expect(within(section).getByText("shell")).toBeInTheDocument();
-      expect(within(section).getByText("dev / #0 editor")).toBeInTheDocument();
+      expect(within(section).getByText("dev / #0")).toBeInTheDocument();
+      // The window name is a heading outside the card, not part of the list it labels.
+      const editorPins = within(section).getByRole("list", { name: "editor" });
+      expect(within(editorPins).getByText("shell")).toBeInTheDocument();
+      expect(within(editorPins).queryByText(/editor/)).not.toBeInTheDocument();
       expect(JSON.parse(window.localStorage.getItem(PINNED_PANES_STORAGE_KEY) ?? "[]")).toEqual([
         { paneId: "%2", pid: "101", sessionName: "dev", windowLabel: "#0 editor", title: "shell" },
       ]);
@@ -741,7 +745,9 @@ describe("PanePage", () => {
 
       const section = screen.getByRole("region", { name: "Pinned (1)" });
       // The stored label is only a fallback; a live pane shows its current window.
-      expect(await within(section).findByText("ops / #0 mon")).toBeInTheDocument();
+      expect(await within(section).findByRole("list", { name: "mon" })).toBeInTheDocument();
+      expect(within(section).getByText("ops / #0")).toBeInTheDocument();
+      expect(within(section).queryByText("old name")).not.toBeInTheDocument();
       await user.click(within(section).getByText("cmd: htop"));
       expect(fetchSnapshotSpy).toHaveBeenCalledTimes(1);
       expect(pushMock).toHaveBeenCalledWith("/pane/%2520");
@@ -760,14 +766,42 @@ describe("PanePage", () => {
       const section = screen.getByRole("region", { name: "Pinned (2)" });
       expect(await within(section).findAllByText("Ended")).toHaveLength(2);
       expect(within(section).queryByText("cmd: htop")).not.toBeInTheDocument();
-      expect(within(section).getByText("gone")).toBeInTheDocument();
-      expect(within(section).getByText("ops / #4 batch")).toBeInTheDocument();
+      expect(within(section).getByRole("list", { name: "gone" })).toBeInTheDocument();
+      expect(within(section).getByRole("list", { name: "batch" })).toBeInTheDocument();
+      expect(within(section).getByText("ops / #4")).toBeInTheDocument();
       expect(within(section).getAllByRole("button").map((button) => button.getAttribute("aria-label"))).toEqual([
         "Unpin pane %99",
         "Unpin pane %20",
       ]);
       await user.click(within(section).getByRole("button", { name: "Unpin pane %99" }));
       expect(screen.getByRole("region", { name: "Pinned (1)" })).toBeInTheDocument();
+    });
+
+    it("groups pins by window in pin order and keeps same-named windows apart", async () => {
+      const user = userEvent.setup();
+      storePins([
+        { paneId: "%1", pid: "100", sessionName: "dev", windowLabel: "#0 editor", title: "a" },
+        remotePin,
+        { paneId: "%2", pid: "101", sessionName: "dev", windowLabel: "#0 editor", title: "shell" },
+        { paneId: "%98", pid: "1", sessionName: "old", windowLabel: "#3 editor", title: "ended" },
+      ]);
+      mockApi();
+      renderPanePage();
+      await openSidebar(user);
+
+      const section = screen.getByRole("region", { name: "Pinned (4)" });
+      await within(section).findByRole("list", { name: "mon" });
+      const unpinLabels = within(section).getAllByRole("list").map((list) =>
+        within(list).getAllByRole("button", { name: /^Unpin/ }).map((button) => button.getAttribute("aria-label"))
+      );
+      expect(unpinLabels).toEqual([
+        ["Unpin pane %1", "Unpin pane %2"],
+        ["Unpin pane %20"],
+        ["Unpin pane %98"],
+      ]);
+      expect(within(section).getAllByRole("list", { name: "editor" })).toHaveLength(2);
+      expect(within(section).getByText("dev / #0")).toBeInTheDocument();
+      expect(within(section).getByText("old / #3")).toBeInTheDocument();
     });
 
     it("does not report pins as ended when the snapshot fails", async () => {
