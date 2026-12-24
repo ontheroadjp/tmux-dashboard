@@ -117,7 +117,6 @@ describe("fetchPaneDetail", () => {
           title: "shell",
           process: {},
         },
-        output: "hello",
         output_ansi: "\u001b[32mhello\u001b[0m",
         allowed_actions: ["send_keys", 42],
       })
@@ -127,9 +126,20 @@ describe("fetchPaneDetail", () => {
     const detail = await fetchPaneDetail("%12");
 
     expect(fetchMock).toHaveBeenCalledWith("/api/panes/%2512", { cache: "no-store" });
-    expect(detail.output).toBe("hello");
+    expect(detail.output).toBeUndefined();
     expect(detail.output_ansi).toBe("\u001b[32mhello\u001b[0m");
     expect(detail.allowed_actions).toEqual(["send_keys"]);
+  });
+
+  it.each([
+    ["plain", "plain"],
+    ["", ""],
+    [123, undefined],
+  ])("normalizes output %j to %j", async (output, expected) => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({ ok: true, output })));
+
+    const detail = await fetchPaneDetail("%1");
+    expect(detail.output).toBe(expected);
   });
 
   it("drops non-string output_ansi", async () => {

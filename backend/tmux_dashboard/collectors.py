@@ -17,6 +17,8 @@ SENSITIVE_PATTERNS = [
     re.compile(r"(?i)(bearer)\s+([^\s]+)"),
 ]
 ANSI_CSI_PATTERN = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
+# OSC sequences (e.g. OSC 8 hyperlinks) and the SO/SI charset shifts around line-drawing characters.
+NON_CSI_CONTROL_PATTERN = re.compile(r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|[\x0e\x0f]")
 
 
 def _mask_sensitive_text(text: str) -> str:
@@ -486,15 +488,21 @@ def collect_pane_detail(pane_id: str) -> Dict[str, Any] | None:
         "session": detail["session"],
         "window": detail["window"],
         "pane": detail["pane"],
-        "output": _capture_pane_output(pane_id),
     }
     color_mode = pane_output_color_mode()
     if color_mode == "alacritty":
         palette = load_alacritty_palette(alacritty_config_path())
         if palette is not None:
             result["output_palette"] = palette
-    if color_mode != "plain":
-        colored_output = _capture_pane_output(pane_id, color=True)
-        if "\x1b[" in colored_output:
-            result["output_ansi"] = colored_output
+    use_color = color_mode != "plain"
+    captured = _capture_pane_output(pane_id, color=use_color)
+    if use_color and "\x1b[" in captured:
+        # Omit "output" rather than sending "", which already means the pane is blank (#92).
+        result["output_ansi"] = captured
+        return result
+    if use_color:
+        # Even without colors, `capture-pane -e` emits OSC and SO/SI that a plain capture omits.
+        # Trim again because removing them can leave trailing lines blank.
+        captured = _trim_trailing_blank_lines(NON_CSI_CONTROL_PATTERN.sub("", captured))
+    result["output"] = captured
     return result
