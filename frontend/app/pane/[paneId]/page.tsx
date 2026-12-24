@@ -23,6 +23,12 @@ import { useAuthSession } from "../../../lib/useAuthSession";
 import { CommandDialog } from "./CommandDialog";
 import { DirectoryPickerDialog } from "./DirectoryPickerDialog";
 import { PaneInputPanel, type QuickSendKey } from "./PaneInputPanel";
+import {
+  loadPinnedPanes,
+  savePinnedPanes,
+  togglePinnedPane,
+  type PinnedPane,
+} from "../../../lib/pinned-panes";
 import { PaneSwitcherDrawer } from "./PaneSwitcherDrawer";
 import { usePanePolling } from "./usePanePolling";
 
@@ -60,6 +66,8 @@ export default function PanePage() {
 
   const { authReady, isAuthenticated, markUnauthorized } = useAuthSession();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [pinnedPanes, setPinnedPanes] = useState<PinnedPane[]>([]);
+  const [pinSaveFailed, setPinSaveFailed] = useState(false);
   const [commandDialogOpen, setCommandDialogOpen] = useState(false);
   const [directoryDialogOpen, setDirectoryDialogOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -88,6 +96,7 @@ export default function PanePage() {
     sessionWindows,
     dashboardPanes,
     otherSessions,
+    snapshotSessions,
     actionPaneId,
     allowed,
     outputLoad,
@@ -248,6 +257,18 @@ export default function PanePage() {
     setInputExpanded(!inputExpanded);
   }
 
+  function handleSidebarOpen() {
+    setPinnedPanes(loadPinnedPanes());
+    setPinSaveFailed(false);
+    setSidebarOpen(true);
+  }
+
+  function handleTogglePin(pane: PinnedPane) {
+    const nextPins = togglePinnedPane(pinnedPanes, pane);
+    setPinnedPanes(nextPins);
+    setPinSaveFailed(!savePinnedPanes(nextPins));
+  }
+
   function handleSidebarClose() {
     setSidebarOpen(false);
     setCreatePaneError("");
@@ -392,7 +413,7 @@ export default function PanePage() {
           aria-expanded={sidebarOpen}
           aria-controls={sidebarOpen ? "pane-switcher-drawer" : undefined}
           disabled={!detail}
-          onClick={() => setSidebarOpen(true)}
+          onClick={handleSidebarOpen}
           sx={{
             ...outputButtonSx,
             position: "absolute",
@@ -541,12 +562,16 @@ export default function PanePage() {
         currentPaneId={actionPaneId}
         dashboardPanes={dashboardPanes}
         otherSessions={otherSessions}
+        snapshotSessions={snapshotSessions}
+        pinnedPanes={pinnedPanes}
+        pinSaveFailed={pinSaveFailed}
         canCreatePane={canCreatePane}
         creatingPane={creatingPane}
         createPaneError={createPaneError}
         onCreatePane={() => void handleCreateDashboardPane()}
         onClose={handleSidebarClose}
         onSelectPane={handleSidebarPaneSelect}
+        onTogglePin={handleTogglePin}
       />
 
       <CommandDialog

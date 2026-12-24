@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as api from "../../../lib/api";
 import { DashboardThemeProvider } from "../../_components/DashboardThemeProvider";
+import { PINNED_PANES_STORAGE_KEY, type PinnedPane } from "../../../lib/pinned-panes";
 import PanePage from "./page";
 
 const pushMock = vi.fn();
@@ -643,6 +644,150 @@ describe("PanePage", () => {
     // Select a pane from that session
     await user.click(drawerScope.getByText("cmd: vim"));
     expect(pushMock).toHaveBeenCalledWith("/pane/%251");
+  });
+
+  describe("pinned panes", () => {
+    const remotePane: api.PaneInfo = {
+      id: "%20",
+      index: 0,
+      active: true,
+      pid: "300",
+      current_command: "htop",
+      current_path: "/",
+      title: "monitor",
+      process: {},
+    };
+    const remotePin: PinnedPane = { paneId: "%20", pid: "300", sessionName: "ops", title: "monitor" };
+
+    function storePins(pins: PinnedPane[]) {
+      window.localStorage.setItem(PINNED_PANES_STORAGE_KEY, JSON.stringify(pins));
+    }
+
+    function mockApi() {
+      vi.spyOn(api, "fetchSession").mockResolvedValue({ authenticated: true, user: "alice" });
+      vi.spyOn(api, "fetchPaneDetail").mockResolvedValue(createPaneDetail());
+      vi.spyOn(api, "fetchSessionWindows").mockImplementation(async (sessionName) => {
+        if (sessionName === api.DASHBOARD_SESSION_NAME) throw new api.ApiError("not found", 404);
+        return sampleSessionWindows;
+      });
+      return vi.spyOn(api, "fetchSnapshot").mockResolvedValue({
+        allowed_actions: [],
+        tmux: {
+          available: true,
+          running: true,
+          error: "",
+          sessions: [
+            { name: "dev", window_count: 2, attached: true, windows: sampleSessionWindows.windows },
+            {
+              name: "ops",
+              window_count: 1,
+              attached: false,
+              windows: [
+                { id: "@20", index: 0, name: "mon", active: true, pane_count: 1, panes: [remotePane] },
+              ],
+            },
+          ],
+        },
+        network: { listening_servers: [], ssh_connections: [], ssh_tunnels: [] },
+      });
+    }
+
+    async function openSidebar(user: ReturnType<typeof userEvent.setup>) {
+      await screen.findByText("plain output line");
+      await user.click(screen.getByRole("button", { name: "Open window and pane switcher" }));
+      await screen.findByText("Panes (2)");
+    }
+
+    it("pins and unpins a pane between the dashboard section and the selector, surviving a remount", async () => {
+      const user = userEvent.setup();
+      const fetchSnapshotSpy = mockApi();
+      const first = renderPanePage();
+      await openSidebar(user);
+      expect(screen.queryByRole("region", { name: /ピン留め/ })).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole("button", { name: "Pin pane %2" }));
+      const section = screen.getByRole("region", { name: "ピン留め (1)" });
+      expect(within(section).getByText("shell")).toBeInTheDocument();
+      expect(within(section).getByText("dev")).toBeInTheDocument();
+      expect(screen.getAllByText("shell")).toHaveLength(2);
+      expect(
+        screen.getByText(api.DASHBOARD_SESSION_NAME).compareDocumentPosition(section)
+          & Node.DOCUMENT_POSITION_FOLLOWING
+      ).toBeTruthy();
+      expect(
+        section.compareDocumentPosition(screen.getByLabelText("Window")) & Node.DOCUMENT_POSITION_FOLLOWING
+      ).toBeTruthy();
+      expect(fetchSnapshotSpy).not.toHaveBeenCalled();
+      expect(pushMock).not.toHaveBeenCalled();
+
+      first.unmount();
+      renderPanePage();
+      await openSidebar(user);
+      const restored = screen.getByRole("region", { name: "ピン留め (1)" });
+      await user.click(within(restored).getByRole("button", { name: "Unpin pane %2" }));
+      expect(screen.queryByRole("region", { name: /ピン留め/ })).not.toBeInTheDocument();
+      expect(window.localStorage.getItem(PINNED_PANES_STORAGE_KEY)).toBe("[]");
+    });
+
+    it("resolves a pin from another session with one snapshot and navigates to it", async () => {
+      const user = userEvent.setup();
+      storePins([remotePin]);
+      const fetchSnapshotSpy = mockApi();
+      renderPanePage();
+      await openSidebar(user);
+
+      const section = screen.getByRole("region", { name: "ピン留め (1)" });
+      await user.click(await within(section).findByText("cmd: htop"));
+      expect(fetchSnapshotSpy).toHaveBeenCalledTimes(1);
+      expect(pushMock).toHaveBeenCalledWith("/pane/%2520");
+    });
+
+    it("shows ended panes and reused pane IDs as ended, allowing only unpin", async () => {
+      const user = userEvent.setup();
+      storePins([
+        { paneId: "%99", pid: "1", sessionName: "gone", title: "old job" },
+        { ...remotePin, pid: "299" },
+      ]);
+      mockApi();
+      renderPanePage();
+      await openSidebar(user);
+
+      const section = screen.getByRole("region", { name: "ピン留め (2)" });
+      expect(await within(section).findAllByText("終了済み")).toHaveLength(2);
+      expect(within(section).queryByText("cmd: htop")).not.toBeInTheDocument();
+      expect(within(section).getAllByRole("button").map((button) => button.getAttribute("aria-label"))).toEqual([
+        "Unpin pane %99",
+        "Unpin pane %20",
+      ]);
+      await user.click(within(section).getByRole("button", { name: "Unpin pane %99" }));
+      expect(screen.getByRole("region", { name: "ピン留め (1)" })).toBeInTheDocument();
+    });
+
+    it("does not report pins as ended when the snapshot fails", async () => {
+      const user = userEvent.setup();
+      storePins([remotePin]);
+      const fetchSnapshotSpy = mockApi();
+      fetchSnapshotSpy.mockRejectedValue(new Error("snapshot failed"));
+      renderPanePage();
+      await openSidebar(user);
+
+      await waitFor(() => expect(fetchSnapshotSpy).toHaveBeenCalled());
+      expect(screen.getByText("状態を確認中")).toBeInTheDocument();
+      expect(screen.queryByText("終了済み")).not.toBeInTheDocument();
+    });
+
+    it("warns when pins cannot be saved", async () => {
+      const user = userEvent.setup();
+      mockApi();
+      renderPanePage();
+      await openSidebar(user);
+      vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+        throw new Error("quota");
+      });
+
+      await user.click(screen.getByRole("button", { name: "Pin pane %2" }));
+      expect(screen.getByRole("alert")).toHaveTextContent("保存できませんでした");
+    });
   });
 
   it("returns to unauthorized view when pane detail load fails with unauthorized", async () => {
