@@ -94,6 +94,19 @@ export function PaneInputPanel({
             <Icon fontSize="small" />
           </Button>
         ))}
+        {QUICK_SEND_LABELS.map((label) => (
+          <Button
+            key={label}
+            variant="outlined"
+            size="small"
+            disabled={!canSendKeys}
+            onClick={() => onQuickSend(label)}
+            sx={{ minWidth: 0, px: 0.5 }}
+            fullWidth
+          >
+            {label}
+          </Button>
+        ))}
       </Box>
       <Box
         id="pane-input"
@@ -106,23 +119,7 @@ export function PaneInputPanel({
         }}
       >
         <Box sx={{ minHeight: 0, overflow: "hidden" }}>
-          <Box sx={{ px: 1.5, pb: 1.5, maxHeight: "40vh", "@supports (height: 100dvh)": { maxHeight: "40dvh" }, overflowY: "auto" }}>
-            <Box sx={{ display: "grid", gridTemplateColumns: "repeat(5, minmax(0, 1fr))", gap: 1, mb: 1.5 }}>
-              {QUICK_SEND_LABELS.map((label) => (
-                <Button
-                  key={label}
-                  variant="outlined"
-                  size="small"
-                  disabled={!canSendKeys}
-                  onClick={() => onQuickSend(label)}
-                  sx={{ minWidth: 0, px: 0.5 }}
-                  fullWidth
-                >
-                  {label}
-                </Button>
-              ))}
-            </Box>
-
+          <Box sx={{ px: 1.5, pt: 1, pb: 1.5, maxHeight: "40vh", "@supports (height: 100dvh)": { maxHeight: "40dvh" }, overflowY: "auto" }}>
             <Stack component="form" direction="column" spacing={1} onSubmit={onSendKeys}>
               <TextField
                 size="small"
