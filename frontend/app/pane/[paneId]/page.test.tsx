@@ -151,7 +151,7 @@ describe("PanePage", () => {
     const fetchSessionWindowsSpy = vi.spyOn(api, "fetchSessionWindows");
     vi.spyOn(api, "fetchPaneDetail").mockResolvedValue(
       createPaneDetail({
-        output: "Hello World",
+        output: undefined,
         output_ansi: "\x1b[31mError:\x1b[0m ok",
         output_palette: { foreground: "#ffffff", background: "#101010", ansi: [] },
       })
@@ -164,6 +164,7 @@ describe("PanePage", () => {
     expect(coloredSpan.tagName).toBe("SPAN");
     expect(coloredSpan.style.color).not.toBe("");
     expect(within(outputRegion).getByText("ok")).toBeInTheDocument();
+    expect(within(outputRegion).queryByText("(empty)")).not.toBeInTheDocument();
     expect(fetchSnapshotSpy).not.toHaveBeenCalled();
     expect(fetchSessionWindowsSpy).not.toHaveBeenCalled();
 

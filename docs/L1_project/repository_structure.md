@@ -51,7 +51,7 @@
 | `frontend/app/pane/[paneId]/CommandDialog.tsx` | コマンドポップアップ（コマンド選択・タブ/コマンド編集 UI） | `frontend/app/pane/[paneId]/CommandDialog.tsx` |
 | `frontend/app/pane/[paneId]/DirectoryPickerDialog.tsx` | シェルペイン向け 2 タブ構成（Directory List / Bookmarks）の GUI ディレクトリピッカーダイアログ | `frontend/app/pane/[paneId]/DirectoryPickerDialog.tsx` |
 | `frontend/app/api/` | backend proxy と cookie session（`/api/directories` を含む） | `frontend/app/api/_shared.ts`, `frontend/app/api/auth/login/route.ts`, `frontend/app/api/directories/route.ts` |
-| `frontend/lib/api.ts` | browser-side API client と型定義 | `frontend/lib/api.ts:1-327` |
+| `frontend/lib/api.ts` | browser-side API client と型定義 | `frontend/lib/api.ts:1-328` |
 | `frontend/lib/shell.ts` | 認識対象シェル判定とシングルクォートエスケープ付き `cd` コマンド生成 | `frontend/lib/shell.ts:1-30` |
 | `frontend/lib/useAuthSession.ts` | トップ画面・ペイン詳細画面で共有する認証セッション状態フック | `frontend/lib/useAuthSession.ts:1-96` |
 | `frontend/lib/useDocumentVisibility.ts` | トップ画面・ペイン詳細画面で共有するブラウザタブ可視状態フック | `frontend/lib/useDocumentVisibility.ts:1-22` |

@@ -113,7 +113,8 @@ export type PaneDetail = {
     active: boolean;
   };
   pane: PaneInfo;
-  output: string;
+  // Omitted when output_ansi is present, so the same text is not sent twice (#92).
+  output?: string;
   output_ansi?: string;
   output_palette?: TerminalPalette;
   allowed_actions?: string[];
@@ -184,7 +185,7 @@ export async function fetchPaneDetail(paneId: string): Promise<PaneDetail> {
     session: json.session,
     window: json.window,
     pane: json.pane,
-    output: json.output,
+    output: typeof json.output === "string" ? json.output : undefined,
     output_ansi: typeof json.output_ansi === "string" ? json.output_ansi : undefined,
     output_palette: json.output_palette,
     allowed_actions: Array.isArray(json.allowed_actions)

@@ -84,9 +84,9 @@ logout は backend call の成否にかかわらず cookie を削除する。bac
 }
 ```
 
-`output` はプレーンテキスト。`output_ansi` は色付きキャプチャに ANSI 制御シーケンスが含まれる場合に追加される。いずれも末尾に続く空行（空白文字および ANSI CSI シーケンスのみの行）は除去される。拡張カラーの読み取りに成功すると `output_palette` に `foreground`、`background`、`ansi`（通常色から高輝度色までの順に 16 要素）を含める。TOML で省略された要素は Alacritty の組み込み既定色で補う。`allowed_actions` は許可済み action 名のソート済み配列。pane が存在しない場合は 404。
+`output`（プレーンテキスト）と `output_ansi`（ANSI 制御シーケンスを含む色付き出力）は、どちらか一方だけを返す。色付き取得が有効で、キャプチャに ANSI CSI シーケンスが含まれる場合は `output_ansi` を返し、`output` は省略する。それ以外は `output` を返す。`output` の空文字は、ペインの表示内容が空であるか取得に失敗したことを表す。いずれも末尾に続く空行（空白文字および ANSI CSI シーケンスのみの行）は除去される。拡張カラーの読み取りに成功すると `output_palette` に `foreground`、`background`、`ansi`（通常色から高輝度色までの順に 16 要素）を含める。TOML で省略された要素は Alacritty の組み込み既定色で補う。`allowed_actions` は許可済み action 名のソート済み配列。pane が存在しない場合は 404。
 
-根拠: `backend/tmux_dashboard/routes.py:143-153`, `backend/tmux_dashboard/collectors.py:346-381`, `backend/tmux_dashboard/collectors.py:473-500`
+根拠: `backend/tmux_dashboard/routes.py:143-153`, `backend/tmux_dashboard/collectors.py:348-382`, `backend/tmux_dashboard/collectors.py:475-508`
 
 ## Session Windows Response
 

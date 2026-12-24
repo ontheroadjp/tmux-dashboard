@@ -1,3 +1,5 @@
+import pytest
+
 from tmux_dashboard.collectors import (
     _capture_pane_output,
     _mask_sensitive_text,
@@ -99,9 +101,10 @@ def test_collect_pane_detail_includes_ansi_only_when_enabled(monkeypatch):
     monkeypatch.setattr("tmux_dashboard.collectors.subprocess.run", capture)
     monkeypatch.delenv("DASHBOARD_PANE_OUTPUT_COLOR", raising=False)
     assert collect_pane_detail("%42") == {
-        "session": {}, "window": {}, "pane": {}, "output": "hello\n", "output_ansi": colored,
+        "session": {}, "window": {}, "pane": {}, "output_ansi": colored,
     }
-    assert commands[-1][-1] == "-e"
+    assert len(commands) == 1
+    assert commands[0][-1] == "-e"
 
     monkeypatch.setenv("DASHBOARD_PANE_OUTPUT_COLOR", "0")
     commands.clear()
@@ -113,9 +116,64 @@ def test_collect_pane_detail_includes_ansi_only_when_enabled(monkeypatch):
 
     monkeypatch.setenv("DASHBOARD_PANE_OUTPUT_COLOR", "1")
     colored = "hello\n"
+    commands.clear()
     assert collect_pane_detail("%42") == {
         "session": {}, "window": {}, "pane": {}, "output": "hello\n",
     }
+    assert len(commands) == 1
+
+
+@pytest.mark.parametrize(
+    ("mode", "expects_color_flag", "output_key"),
+    [("plain", False, "output"), ("standard", True, "output_ansi"), ("alacritty", True, "output_ansi")],
+)
+def test_collect_pane_detail_captures_once_in_every_color_mode(
+    tmp_path, monkeypatch, mode, expects_color_flag, output_key
+):
+    from subprocess import CompletedProcess
+
+    monkeypatch.setattr(
+        "tmux_dashboard.collectors._collect_pane_meta",
+        lambda _pane_id: {"session": {}, "window": {}, "pane": {}},
+    )
+    monkeypatch.setenv("DASHBOARD_PANE_OUTPUT_COLOR_MODE", mode)
+    monkeypatch.setenv("DASHBOARD_ALACRITTY_CONFIG", str(tmp_path / "missing.toml"))
+    commands = []
+
+    def capture(command, **_kwargs):
+        commands.append(command)
+        return CompletedProcess(command, 0, "\x1b[31mhello\x1b[39m\n" if "-e" in command else "hello\n")
+
+    monkeypatch.setattr("tmux_dashboard.collectors.subprocess.run", capture)
+
+    detail = collect_pane_detail("%42")
+
+    assert len(commands) == 1
+    assert ("-e" in commands[0]) is expects_color_flag
+    assert {"output", "output_ansi"} & detail.keys() == {output_key}
+
+
+@pytest.mark.parametrize(
+    ("captured", "expected"),
+    [
+        ("a \x0elqqk\x0f b\n", "a lqqk b\n"),
+        ("x \x1b]8;;uri:demo\x1b\\link\x1b]8;;\x1b\\ y\n", "x link y\n"),
+        ("x \x1b]8;;uri:demo\x07link\x1b]8;;\x07 y\n", "x link y\n"),
+        ("hello\n\x0f\n", "hello\n"),
+    ],
+)
+def test_collect_pane_detail_strips_non_color_controls_from_plain_fallback(monkeypatch, captured, expected):
+    monkeypatch.setattr(
+        "tmux_dashboard.collectors._collect_pane_meta",
+        lambda _pane_id: {"session": {}, "window": {}, "pane": {}},
+    )
+    monkeypatch.setattr("tmux_dashboard.collectors._capture_pane_output", lambda *_args, **_kwargs: captured)
+    monkeypatch.setenv("DASHBOARD_PANE_OUTPUT_COLOR_MODE", "standard")
+
+    detail = collect_pane_detail("%42")
+
+    assert detail["output"] == expected
+    assert "output_ansi" not in detail
 
 
 def test_trim_trailing_blank_lines_preserves_interior_blanks_and_strips_ansi_blank_tail():
