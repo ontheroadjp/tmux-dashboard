@@ -33,13 +33,21 @@ import { sortSessions } from "../../_components/TmuxPanel";
 import type { PaneTab, SidebarSession, WindowTab } from "./usePanePolling";
 
 type PaneLocation = { sessionName: string; windowLabel: string };
+type LivePane = { pane: PaneTab; location: PaneLocation };
+type ResolvedPin = { pin: PinnedPane; live: LivePane | null };
+type PinnedWindowGroup = { key: string; heading: string; caption: string; pins: ResolvedPin[] };
 
 function formatWindowLabel(window: Pick<WindowTab, "index" | "name">): string {
   return `#${window.index} ${window.name || "(no name)"}`;
 }
 
-function formatPinLocation({ sessionName, windowLabel }: Pick<PinnedPane, "sessionName" | "windowLabel">): string {
-  return windowLabel ? `${sessionName} / ${windowLabel}` : sessionName;
+// Pins saved before window labels were stored have no label, so the session name is the best heading.
+function describePinnedWindow({ sessionName, windowLabel }: Pick<PinnedPane, "sessionName" | "windowLabel">) {
+  if (!windowLabel) return { heading: sessionName, caption: "" };
+  const [, index, name] = /^(#\d+) (.+)$/.exec(windowLabel) ?? [];
+  return index && name
+    ? { heading: name, caption: `${sessionName} / ${index}` }
+    : { heading: windowLabel, caption: sessionName };
 }
 
 type PaneSwitcherDrawerProps = {
@@ -137,7 +145,7 @@ export function PaneSwitcherDrawer({
   );
 
   const livePanes = useMemo(() => {
-    const panes = new Map<string, { pane: PaneTab; location: PaneLocation }>();
+    const panes = new Map<string, LivePane>();
     const add = (name: string, sessionWindows: WindowTab[]) => {
       for (const window of sessionWindows) {
         const location = { sessionName: name, windowLabel: formatWindowLabel(window) };
@@ -151,6 +159,22 @@ export function PaneSwitcherDrawer({
     add(DASHBOARD_SESSION_NAME, dashboardWindows);
     return panes;
   }, [snapshotSessions, sessionName, windows, dashboardWindows]);
+
+  const pinnedWindowGroups = useMemo(() => {
+    const groups = new Map<string, PinnedWindowGroup>();
+    for (const pin of pinnedPanes) {
+      const found = livePanes.get(pin.paneId);
+      // tmux reuses pane IDs after a restart, so the PID must match as well.
+      const live = found && found.pane.pid === pin.pid ? found : null;
+      const location = live?.location ?? pin;
+      // Window names are not unique; the session and the index keep same-named windows apart.
+      const key = JSON.stringify([location.sessionName, location.windowLabel ?? ""]);
+      const group = groups.get(key) ?? { key, ...describePinnedWindow(location), pins: [] };
+      group.pins.push({ pin, live });
+      groups.set(key, group);
+    }
+    return [...groups.values()];
+  }, [pinnedPanes, livePanes]);
 
   function handleClose() {
     setManualWindowId(null);
@@ -178,7 +202,7 @@ export function PaneSwitcherDrawer({
     );
   }
 
-  function renderPaneItem(pane: PaneTab, location: PaneLocation, showLocation = false) {
+  function renderPaneItem(pane: PaneTab, location: PaneLocation) {
     const isCurrent = pane.id === currentPaneId;
     const pin = {
       paneId: pane.id,
@@ -200,11 +224,6 @@ export function PaneSwitcherDrawer({
             bgcolor: isCurrent ? "#EDF5FF" : "background.paper",
           }}
         >
-          {showLocation ? (
-            <Typography variant="caption" color="text.secondary" sx={{ overflowWrap: "anywhere" }}>
-              {formatPinLocation(location)}
-            </Typography>
-          ) : null}
           <Stack direction="row" spacing={0.75} alignItems="center" flexWrap="wrap" useFlexGap sx={{ mb: 0.5 }}>
             <Typography variant="body2" fontWeight={600}>
               pane No.{pane.index}
@@ -227,10 +246,9 @@ export function PaneSwitcherDrawer({
     );
   }
 
-  function renderPinnedItem(pin: PinnedPane) {
-    const live = livePanes.get(pin.paneId);
-    if (live && live.pane.pid === pin.pid) {
-      return renderPaneItem(live.pane, live.location, true);
+  function renderPinnedItem({ pin, live }: ResolvedPin) {
+    if (live) {
+      return renderPaneItem(live.pane, live.location);
     }
 
     // Without a snapshot the pane may still be alive in a session that has not been loaded.
@@ -241,9 +259,6 @@ export function PaneSwitcherDrawer({
         secondaryAction={renderPinButton(pin)}
         sx={{ display: "block", p: 1.25, pr: 6, border: "1px dashed", borderColor: "divider", borderRadius: 1.5 }}
       >
-        <Typography variant="caption" color="text.secondary" sx={{ overflowWrap: "anywhere" }}>
-          {formatPinLocation(pin)}
-        </Typography>
         <Stack direction="row" spacing={0.75} alignItems="center" flexWrap="wrap" useFlexGap>
           <Chip size="small" label={pin.paneId} />
           <Chip size="small" variant="outlined" label={status} />
@@ -335,9 +350,34 @@ export function PaneSwitcherDrawer({
               <Typography id="pinned-panes-heading" variant="subtitle1" fontWeight={700} sx={{ mb: 1 }}>
                 Pinned ({pinnedPanes.length})
               </Typography>
-              <List disablePadding sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
-                {pinnedPanes.map(renderPinnedItem)}
-              </List>
+              <Stack spacing={2}>
+                {pinnedWindowGroups.map((group, index) => {
+                  const headingId = `pinned-window-heading-${index}`;
+                  return (
+                    <Box key={group.key}>
+                      <Typography id={headingId} variant="subtitle2" fontWeight={700} sx={{ overflowWrap: "anywhere" }}>
+                        {group.heading}
+                      </Typography>
+                      {group.caption ? (
+                        <Typography
+                          variant="caption"
+                          color="text.secondary"
+                          sx={{ display: "block", overflowWrap: "anywhere" }}
+                        >
+                          {group.caption}
+                        </Typography>
+                      ) : null}
+                      <List
+                        disablePadding
+                        aria-labelledby={headingId}
+                        sx={{ display: "flex", flexDirection: "column", gap: 1, mt: 0.75 }}
+                      >
+                        {group.pins.map(renderPinnedItem)}
+                      </List>
+                    </Box>
+                  );
+                })}
+              </Stack>
             </Box>
             <Divider />
           </>
