@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { Profiler } from "react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as api from "../../../lib/api";
@@ -618,6 +619,36 @@ describe("PanePage", () => {
     renderPanePage();
 
     expect(await screen.findByText("unauthorized")).toBeInTheDocument();
+  });
+
+  it("keeps the output without re-rendering when a poll returns the unchanged detail", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(api, "fetchSession").mockResolvedValue({ authenticated: true, user: "alice" });
+    const fetchPaneDetailSpy = vi.spyOn(api, "fetchPaneDetail").mockResolvedValue(createPaneDetail());
+    const onRender = vi.fn();
+    render(
+      <Profiler id="pane" onRender={onRender}>
+        <DashboardThemeProvider>
+          <PanePage />
+        </DashboardThemeProvider>
+      </Profiler>
+    );
+    // React may render once more before it starts skipping identical state updates.
+    for (const delay of [0, 3000, 3000]) {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(delay);
+      });
+    }
+    onRender.mockClear();
+    fetchPaneDetailSpy.mockClear();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3000);
+    });
+
+    expect(fetchPaneDetailSpy).toHaveBeenCalledTimes(1);
+    expect(onRender).not.toHaveBeenCalled();
+    expect(screen.getByText("plain output line")).toBeInTheDocument();
   });
 
   it("pauses pane polling while document is hidden and refreshes immediately when visible again", async () => {

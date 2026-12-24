@@ -78,10 +78,11 @@ export async function proxyToBackend(
   const method = options?.method ?? "GET";
 
   try {
+    const ifNoneMatch = req.headers.get("if-none-match");
     const headers =
       method === "POST"
         ? withAuthHeader(token, { "Content-Type": "application/json" })
-        : withAuthHeader(token);
+        : withAuthHeader(token, ifNoneMatch ? { "If-None-Match": ifNoneMatch } : {});
     const init: RequestInit =
       method === "POST"
         ? {
@@ -96,10 +97,19 @@ export async function proxyToBackend(
           };
 
     const resp = await fetch(url, init);
+    const etag = resp.headers.get("etag");
+    const etagHeader: Record<string, string> = etag ? { ETag: etag } : {};
+    if (resp.status === 304) {
+      // The Response constructor rejects any non-null body, even "", for a 304.
+      return new NextResponse(null, { status: 304, headers: etagHeader });
+    }
     const text = await resp.text();
     return new NextResponse(text, {
       status: resp.status,
-      headers: { "Content-Type": resp.headers.get("content-type") ?? "application/json" },
+      headers: {
+        "Content-Type": resp.headers.get("content-type") ?? "application/json",
+        ...etagHeader,
+      },
     });
   } catch (error) {
     return backendErrorResponse(error);

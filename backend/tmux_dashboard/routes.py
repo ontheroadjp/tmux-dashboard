@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import hashlib
 import ipaddress
+import json
 from typing import Callable
 
 from flask import Flask, jsonify, request
@@ -8,6 +10,30 @@ from flask import Flask, jsonify, request
 from .auth import AuthService
 from .config import AppConfig
 from .directories import list_directories, parse_include_hidden
+
+
+# ps elapsed time advances every second, so hashing it would make every poll look modified (#93).
+VOLATILE_ETAG_KEYS = frozenset({"elapsed"})
+
+
+def _without_volatile_keys(value: object) -> object:
+    if isinstance(value, dict):
+        return {
+            key: _without_volatile_keys(item)
+            for key, item in value.items()
+            if key not in VOLATILE_ETAG_KEYS
+        }
+    if isinstance(value, list):
+        return [_without_volatile_keys(item) for item in value]
+    return value
+
+
+def _conditional_json_response(req, payload: dict[str, object]):
+    canonical = json.dumps(_without_volatile_keys(payload), sort_keys=True)
+    response = jsonify(payload)
+    # Weak: bodies sharing an ETag may still differ in the volatile keys.
+    response.set_etag(hashlib.sha256(canonical.encode("utf-8")).hexdigest(), weak=True)
+    return response.make_conditional(req)
 
 
 def _is_loopback_ip(value: str) -> bool:
@@ -42,7 +68,8 @@ def _add_cors_headers(req, response, cfg: AppConfig):
     if cfg.cors_origins and origin in cfg.cors_origins:
         response.headers["Access-Control-Allow-Origin"] = origin
         response.headers["Vary"] = "Origin"
-        response.headers["Access-Control-Allow-Headers"] = "Content-Type,Authorization"
+        response.headers["Access-Control-Allow-Headers"] = "Content-Type,Authorization,If-None-Match"
+        response.headers["Access-Control-Expose-Headers"] = "ETag"
         response.headers["Access-Control-Allow-Methods"] = "GET,POST,OPTIONS"
     return response
 
@@ -134,12 +161,13 @@ def register_routes(
         if not user:
             return jsonify({"ok": False, "error": "unauthorized"}), 401
 
-        return jsonify(
+        return _conditional_json_response(
+            request,
             {
                 "tmux": collect_tmux_state_fn(),
                 "network": collect_network_state_fn(),
                 "allowed_actions": sorted(cfg.allowed_actions),
-            }
+            },
         )
 
     @app.route("/api/panes/<pane_id>", methods=["GET"])
@@ -152,7 +180,10 @@ def register_routes(
         if detail is None:
             return jsonify({"ok": False, "error": f"pane '{pane_id}' not found"}), 404
 
-        return jsonify({"ok": True, **detail, "allowed_actions": sorted(cfg.allowed_actions)})
+        return _conditional_json_response(
+            request,
+            {"ok": True, **detail, "allowed_actions": sorted(cfg.allowed_actions)},
+        )
 
     @app.route("/api/sessions/<session_name>/windows", methods=["GET"])
     def session_windows(session_name: str):

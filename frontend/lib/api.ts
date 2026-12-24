@@ -157,6 +157,7 @@ function assertAuthorizedAndOk(
     return;
   }
   if (resp.status === 401) {
+    clearConditionalCaches();
     throw new Error("unauthorized");
   }
   throw new ApiError(detail ?? `${failureLabel}: ${resp.status} (${url})`, resp.status, code);
@@ -166,20 +167,49 @@ async function parseJsonSafely<T extends Record<string, unknown>>(resp: Response
   return (await resp.json().catch(() => ({}))) as Partial<T>;
 }
 
-export async function fetchSnapshot(): Promise<Snapshot> {
-  const { url, resp } = await requestApi("/snapshot", { cache: "no-store" }, "snapshot");
-  assertAuthorizedAndOk(resp, url, "snapshot request failed");
-  return (await resp.json()) as Snapshot;
+type ConditionalGet<T> = {
+  get: (path: string) => Promise<T>;
+  clear: () => void;
+};
+
+// Keeps only the latest response. Returning the same object on 304 lets React skip the state update,
+// and still restores the data after the caller has cleared its own state (#93).
+function createConditionalGet<T>(
+  label: string,
+  parse: (resp: Response) => Promise<T>
+): ConditionalGet<T> {
+  let cached: { path: string; etag: string; data: T } | null = null;
+
+  return {
+    async get(path) {
+      // Captured per request, so a concurrent response cannot swap the data this ETag refers to.
+      const sent = cached?.path === path ? cached : null;
+      const init: RequestInit = { cache: "no-store" };
+      if (sent) {
+        init.headers = { "If-None-Match": sent.etag };
+      }
+      const { url, resp } = await requestApi(path, init, label);
+      if (resp.status === 304 && sent) {
+        return sent.data;
+      }
+      assertAuthorizedAndOk(resp, url, `${label} request failed`);
+      const data = await parse(resp);
+      const etag = resp.headers.get("etag");
+      cached = etag ? { path, etag, data } : null;
+      return data;
+    },
+    clear() {
+      cached = null;
+    },
+  };
 }
 
-export async function fetchPaneDetail(paneId: string): Promise<PaneDetail> {
-  const encodedPaneId = encodeURIComponent(paneId);
-  const { url, resp } = await requestApi(
-    `/panes/${encodedPaneId}`,
-    { cache: "no-store" },
-    "pane detail"
-  );
-  assertAuthorizedAndOk(resp, url, "pane detail request failed");
+const snapshotRequest = createConditionalGet<Snapshot>(
+  "snapshot",
+  async (resp) => (await resp.json()) as Snapshot
+);
+
+const paneDetailRequest = createConditionalGet<PaneDetail>("pane detail", async (resp) => {
   const json = (await resp.json()) as { ok: boolean } & PaneDetail;
   return {
     session: json.session,
@@ -192,6 +222,19 @@ export async function fetchPaneDetail(paneId: string): Promise<PaneDetail> {
       ? json.allowed_actions.filter((item): item is string => typeof item === "string")
       : [],
   };
+});
+
+function clearConditionalCaches(): void {
+  snapshotRequest.clear();
+  paneDetailRequest.clear();
+}
+
+export async function fetchSnapshot(): Promise<Snapshot> {
+  return snapshotRequest.get("/snapshot");
+}
+
+export async function fetchPaneDetail(paneId: string): Promise<PaneDetail> {
+  return paneDetailRequest.get(`/panes/${encodeURIComponent(paneId)}`);
 }
 
 export async function fetchSessionWindows(sessionName: string): Promise<SessionWindows> {
@@ -323,6 +366,7 @@ export async function fetchSession(): Promise<AuthSession> {
 }
 
 export async function logout(): Promise<void> {
+  clearConditionalCaches();
   const url = buildApiUrl("/auth/logout");
   await fetch(url, { method: "POST" });
 }
