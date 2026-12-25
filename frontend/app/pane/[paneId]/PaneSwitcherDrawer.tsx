@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import {
   Alert,
   Box,
@@ -28,6 +28,7 @@ import PushPinIcon from "@mui/icons-material/PushPin";
 import PushPinOutlinedIcon from "@mui/icons-material/PushPinOutlined";
 import { DASHBOARD_SESSION_NAME } from "../../../lib/api";
 import { isPanePinned, type PinnedPane } from "../../../lib/pinned-panes";
+import { isRecognizedShell } from "../../../lib/shell";
 import { titleIcon } from "../../../lib/titleIcon";
 import { sortSessions } from "../../_components/TmuxPanel";
 import type { PaneTab, SidebarSession, WindowTab } from "./usePanePolling";
@@ -36,6 +37,7 @@ type PaneLocation = { sessionName: string; windowLabel: string };
 type LivePane = { pane: PaneTab; location: PaneLocation };
 type ResolvedPin = { pin: PinnedPane; live: LivePane | null };
 type PinnedWindowGroup = { key: string; heading: string; caption: string; pins: ResolvedPin[] };
+type DashboardPaneGroup = { key: string; heading: string; panes: LivePane[] };
 
 function formatWindowLabel(window: Pick<WindowTab, "index" | "name">): string {
   return `#${window.index} ${window.name || "(no name)"}`;
@@ -48,6 +50,35 @@ function describePinnedWindow({ sessionName, windowLabel }: Pick<PinnedPane, "se
   return index && name
     ? { heading: name, caption: `${sessionName} / ${index}` }
     : { heading: windowLabel, caption: sessionName };
+}
+
+function formatDirectoryName(path: string): string {
+  if (!path) return "(no directory)";
+  return path.split("/").filter(Boolean).pop() ?? "/";
+}
+
+type PaneGroupProps = { headingId: string; heading: string; caption?: string; children: ReactNode };
+
+function PaneGroup({ headingId, heading, caption, children }: PaneGroupProps) {
+  return (
+    <Box>
+      <Typography id={headingId} variant="subtitle2" fontWeight={700} sx={{ overflowWrap: "anywhere" }}>
+        {heading}
+      </Typography>
+      {caption ? (
+        <Typography variant="caption" color="text.secondary" sx={{ display: "block", overflowWrap: "anywhere" }}>
+          {caption}
+        </Typography>
+      ) : null}
+      <List
+        disablePadding
+        aria-labelledby={headingId}
+        sx={{ display: "flex", flexDirection: "column", gap: 1, mt: 0.75 }}
+      >
+        {children}
+      </List>
+    </Box>
+  );
 }
 
 type PaneSwitcherDrawerProps = {
@@ -131,18 +162,28 @@ export function PaneSwitcherDrawer({
     [selectedWindow]
   );
 
-  const dashboardPanes = useMemo(
+  const dashboardPaneGroups = useMemo(
     () =>
       [...dashboardWindows]
         .sort((a, b) => a.index - b.index)
-        .flatMap((window) => {
+        .flatMap((window): DashboardPaneGroup[] => {
           const location = { sessionName: DASHBOARD_SESSION_NAME, windowLabel: formatWindowLabel(window) };
-          return [...window.panes]
+          const panes = [...window.panes]
             .sort((a, b) => a.index - b.index)
             .map((pane) => ({ pane, location }));
+          // A window keeps its shell's name until it is renamed, which says nothing about where its panes are.
+          if (isRecognizedShell(window.name)) {
+            return panes.map((entry) => ({
+              key: `${entry.pane.id}:${entry.pane.pid}`,
+              heading: formatDirectoryName(entry.pane.current_path),
+              panes: [entry],
+            }));
+          }
+          return panes.length > 0 ? [{ key: window.id, heading: window.name || "(no name)", panes }] : [];
         }),
     [dashboardWindows]
   );
+  const dashboardPaneCount = dashboardPaneGroups.reduce((count, group) => count + group.panes.length, 0);
 
   const livePanes = useMemo(() => {
     const panes = new Map<string, LivePane>();
@@ -299,7 +340,7 @@ export function PaneSwitcherDrawer({
                 {DASHBOARD_SESSION_NAME}
               </Typography>
               <Typography variant="caption" color="text.secondary">
-                専用セッション ({dashboardPanes.length})
+                専用セッション ({dashboardPaneCount})
               </Typography>
             </Box>
             <IconButton aria-label="Close sidebar" onClick={handleClose} size="small">
@@ -325,10 +366,14 @@ export function PaneSwitcherDrawer({
             </Alert>
           ) : null}
 
-          {dashboardPanes.length > 0 ? (
-            <List disablePadding sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
-              {dashboardPanes.map(({ pane, location }) => renderPaneItem(pane, location))}
-            </List>
+          {dashboardPaneCount > 0 ? (
+            <Stack spacing={2}>
+              {dashboardPaneGroups.map((group, index) => (
+                <PaneGroup key={group.key} headingId={`dashboard-pane-heading-${index}`} heading={group.heading}>
+                  {group.panes.map(({ pane, location }) => renderPaneItem(pane, location))}
+                </PaneGroup>
+              ))}
+            </Stack>
           ) : (
             <Typography variant="caption" color="text.secondary">
               ペインはありません
@@ -351,32 +396,16 @@ export function PaneSwitcherDrawer({
                 Pinned ({pinnedPanes.length})
               </Typography>
               <Stack spacing={2}>
-                {pinnedWindowGroups.map((group, index) => {
-                  const headingId = `pinned-window-heading-${index}`;
-                  return (
-                    <Box key={group.key}>
-                      <Typography id={headingId} variant="subtitle2" fontWeight={700} sx={{ overflowWrap: "anywhere" }}>
-                        {group.heading}
-                      </Typography>
-                      {group.caption ? (
-                        <Typography
-                          variant="caption"
-                          color="text.secondary"
-                          sx={{ display: "block", overflowWrap: "anywhere" }}
-                        >
-                          {group.caption}
-                        </Typography>
-                      ) : null}
-                      <List
-                        disablePadding
-                        aria-labelledby={headingId}
-                        sx={{ display: "flex", flexDirection: "column", gap: 1, mt: 0.75 }}
-                      >
-                        {group.pins.map(renderPinnedItem)}
-                      </List>
-                    </Box>
-                  );
-                })}
+                {pinnedWindowGroups.map((group, index) => (
+                  <PaneGroup
+                    key={group.key}
+                    headingId={`pinned-window-heading-${index}`}
+                    heading={group.heading}
+                    caption={group.caption}
+                  >
+                    {group.pins.map(renderPinnedItem)}
+                  </PaneGroup>
+                ))}
               </Stack>
             </Box>
             <Divider />
