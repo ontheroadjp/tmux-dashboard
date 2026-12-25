@@ -646,6 +646,69 @@ describe("PanePage", () => {
     expect(pushMock).toHaveBeenCalledWith("/pane/%251");
   });
 
+  it("heads dashboard panes with the window name, or each pane's directory while it is a shell name", async () => {
+    const user = userEvent.setup();
+    const createPane = (id: string, index: number, currentPath: string): api.PaneInfo => ({
+      id,
+      index,
+      active: index === 0,
+      pid: `9${id.slice(1)}`,
+      current_command: "node",
+      current_path: currentPath,
+      title: `title ${id}`,
+      process: {},
+    });
+    const createWindow = (id: string, index: number, name: string, panes: api.PaneInfo[]) => ({
+      id,
+      index,
+      name,
+      active: index === 0,
+      pane_count: panes.length,
+      panes,
+    });
+    vi.spyOn(api, "fetchSession").mockResolvedValue({ authenticated: true, user: "alice" });
+    vi.spyOn(api, "fetchPaneDetail").mockResolvedValue(createPaneDetail());
+    vi.spyOn(api, "fetchSessionWindows").mockImplementation(async (sessionName) =>
+      sessionName === api.DASHBOARD_SESSION_NAME
+        ? {
+            session: sessionName,
+            windows: [
+              createWindow("@31", 1, "✅ renamed", [createPane("%35", 0, "/work/hidden"), createPane("%36", 1, "/work/other")]),
+              // Only shell names count as unnamed; a name matching the running command is still shown.
+              createWindow("@32", 2, "node", [createPane("%37", 0, "/work/hidden")]),
+              createWindow("@30", 0, "zsh", [
+                createPane("%31", 0, "/work/alpha"),
+                createPane("%32", 1, "/work/beta/"),
+                createPane("%33", 2, "/"),
+                createPane("%34", 3, ""),
+              ]),
+            ],
+          }
+        : sampleSessionWindows
+    );
+
+    renderPanePage();
+    await screen.findByText("plain output line");
+    await user.click(screen.getByRole("button", { name: "Open window and pane switcher" }));
+    await screen.findByText("title %31");
+
+    const pinLabelsOf = (heading: string) =>
+      within(screen.getByRole("list", { name: heading }))
+        .getAllByRole("button", { name: /^Pin pane/ })
+        .map((button) => button.getAttribute("aria-label"));
+    expect(pinLabelsOf("alpha")).toEqual(["Pin pane %31"]);
+    expect(pinLabelsOf("beta")).toEqual(["Pin pane %32"]);
+    expect(pinLabelsOf("/")).toEqual(["Pin pane %33"]);
+    expect(pinLabelsOf("(no directory)")).toEqual(["Pin pane %34"]);
+    expect(pinLabelsOf("✅ renamed")).toEqual(["Pin pane %35", "Pin pane %36"]);
+    expect(pinLabelsOf("node")).toEqual(["Pin pane %37"]);
+    // The heading sits outside the card, not inside the list it labels.
+    expect(within(screen.getByRole("list", { name: "alpha" })).queryByText("alpha")).not.toBeInTheDocument();
+    expect(screen.queryByText("zsh")).not.toBeInTheDocument();
+    expect(screen.queryByText("hidden")).not.toBeInTheDocument();
+    expect(screen.getByText("専用セッション (7)")).toBeInTheDocument();
+  });
+
   describe("pinned panes", () => {
     const remotePane: api.PaneInfo = {
       id: "%20",
