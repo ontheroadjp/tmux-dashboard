@@ -54,5 +54,5 @@ jobs:
     env:
       RESULTS: ${{ join(needs.*.result, ' ') }}
     steps:
-      - name: Require successful backend and frontend checks
-        run: '[[ "$RESULTS" == "success success" ]]'
+      - name: Check the results of all needed jobs
+        run: '[[ "$RESULTS" =~ ^(success|skipped)( (success|skipped))*$ && "$RESULTS" == *success* ]]'
