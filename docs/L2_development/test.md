@@ -45,14 +45,14 @@ cd frontend && npm run build
 - proxy header を使う client IP 解決。根拠: `backend/tests/test_app.py`
 - allowed action 制御と action error response の sanitization。根拠: `backend/tests/test_app.py`
 - `send_keys` literal mode と必須 target。根拠: `backend/tests/test_actions.py`
-- command 内 secret masking と pane detail 取得。根拠: `backend/tests/test_collectors.py`
+- command 内 secret masking、pane detail 取得、折り返し行の判定。根拠: `backend/tests/test_collectors.py`
 
 ## Frontend Coverage
 
 `npm run typecheck` は strict TypeScript check、`npm test` は Vitest + `jsdom` + React Testing Library による unit/component test、`npm run build` は Next.js production build を検証する。
 
 - ANSI SGR カラーパーサ、OSC 8 のリンク先と制御文字の除去、デフォルト配色計算。根拠: `frontend/lib/terminal-colors.test.ts`
-- 本文の URL 検出とリンク先の制限。根拠: `frontend/lib/terminal-links.test.ts`
+- 本文の URL 検出、複数行にわたる URL の連結条件、リンク先の制限。根拠: `frontend/lib/terminal-links.test.ts`
 - コマンドプリセットのパース、ストレージ入出力、タブ/コマンド操作。根拠: `frontend/lib/command-presets.test.ts`
 - `CommandDialog` のタブ切替、コマンド選択、編集モード CRUD/並べ替え/削除確認、保存失敗警告。根拠: `frontend/app/pane/[paneId]/CommandDialog.test.tsx`
 
