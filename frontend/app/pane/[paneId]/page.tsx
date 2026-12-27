@@ -15,6 +15,7 @@ import {
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import KeyboardIcon from "@mui/icons-material/Keyboard";
 import MenuIcon from "@mui/icons-material/Menu";
+import SelectAllIcon from "@mui/icons-material/SelectAll";
 import VerticalAlignBottomIcon from "@mui/icons-material/VerticalAlignBottom";
 import { parseTerminalColors, terminalDefaults, type TerminalPalette } from "../../../lib/terminal-colors";
 import { linkifyTerminalText, type LineBreaks } from "../../../lib/terminal-links";
@@ -23,6 +24,7 @@ import { buildCdCommand, isRecognizedShell } from "../../../lib/shell";
 import { useAuthSession } from "../../../lib/useAuthSession";
 import { CommandDialog } from "./CommandDialog";
 import { DirectoryPickerDialog } from "./DirectoryPickerDialog";
+import { OutputTextDialog } from "./OutputTextDialog";
 import { PaneInputPanel, type QuickSendKey } from "./PaneInputPanel";
 import {
   loadPinnedPanes,
@@ -91,6 +93,7 @@ export default function PanePage() {
   const [pinSaveFailed, setPinSaveFailed] = useState(false);
   const [commandDialogOpen, setCommandDialogOpen] = useState(false);
   const [directoryDialogOpen, setDirectoryDialogOpen] = useState(false);
+  const [outputText, setOutputText] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [creatingPane, setCreatingPane] = useState(false);
   const [createPaneError, setCreatePaneError] = useState("");
@@ -272,6 +275,12 @@ export default function PanePage() {
     void runAction("send_keys", { target_pane: actionPaneId, keys: [key] });
   }
 
+  function handleOpenOutputText() {
+    // The API omits the plain output when it sends the colored one.
+    const output = detail?.output_ansi || detail?.output || "";
+    setOutputText(parseTerminalColors(output).map((segment) => segment.text).join(""));
+  }
+
   function toggleInput() {
     if (inputExpanded) {
       setIsKeysFocused(false);
@@ -446,6 +455,20 @@ export default function PanePage() {
         >
           <MenuIcon />
         </IconButton>
+        <IconButton
+          aria-label="Select output text"
+          aria-haspopup="dialog"
+          disabled={!detail}
+          onClick={handleOpenOutputText}
+          sx={{
+            ...outputButtonSx,
+            position: "absolute",
+            top: `${OUTPUT_BUTTON_INSET}px`,
+            left: `calc(50% - ${OUTPUT_BUTTON_SIZE / 2}px)`,
+          }}
+        >
+          <SelectAllIcon />
+        </IconButton>
         {canOpenCdPicker ? (
           <IconButton
             aria-label="Open directory picker"
@@ -595,6 +618,10 @@ export default function PanePage() {
         onSelectPane={handleSidebarPaneSelect}
         onTogglePin={handleTogglePin}
       />
+
+      {outputText !== null ? (
+        <OutputTextDialog text={outputText} onClose={() => setOutputText(null)} />
+      ) : null}
 
       <CommandDialog
         open={commandDialogOpen}

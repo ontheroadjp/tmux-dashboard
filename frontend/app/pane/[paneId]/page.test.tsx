@@ -229,6 +229,69 @@ describe("PanePage", () => {
     expect(within(outputRegion).getAllByRole("link")).toHaveLength(links.length);
   });
 
+  it.each([
+    { kind: "plain", key: "output", first: "first\nsecond", next: "first\nsecond\nthird", latest: "first\nsecond\nthird" },
+    {
+      kind: "colored",
+      key: "output_ansi",
+      first: "\u001b[31mfirst\u001b[0m\n\u001b]8;;https://example.com/\u001b\\second\u001b]8;;\u001b\\",
+      next: "\u001b[31mfirst\u001b[0m\nsecond\nthird",
+      latest: "first\nsecond\nthird",
+    },
+  ])("opens $kind output as selectable text that polling does not change", async ({ key, first, next, latest }) => {
+    vi.useFakeTimers();
+    vi.spyOn(api, "fetchSession").mockResolvedValue({ authenticated: true, user: "alice" });
+    const fetchPaneDetailSpy = vi
+      .spyOn(api, "fetchPaneDetail")
+      .mockResolvedValue(createPaneDetail({ output: undefined, [key]: first }));
+
+    renderPanePage();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Select output text" }));
+
+    const text = screen.getByRole("textbox", { name: "Output text" });
+    expect(text).toHaveValue("first\nsecond");
+    expect(text).toHaveAttribute("readonly");
+
+    fetchPaneDetailSpy.mockResolvedValue(createPaneDetail({ output: undefined, [key]: next }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3000);
+    });
+    expect(screen.getByRole("region", { name: "Pane output", hidden: true })).toHaveTextContent("third");
+    expect(screen.getByRole("textbox", { name: "Output text" })).toBe(text);
+    expect(text).toHaveValue("first\nsecond");
+
+    fireEvent.click(screen.getByRole("button", { name: "Close output text" }));
+    expect(screen.queryByRole("textbox", { name: "Output text" })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Select output text" }));
+    expect(screen.getByRole("textbox", { name: "Output text" })).toHaveValue(latest);
+  });
+
+  it("keeps the reader's scroll position in the output text while polling", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(500);
+    vi.spyOn(api, "fetchSession").mockResolvedValue({ authenticated: true, user: "alice" });
+    const fetchPaneDetailSpy = vi.spyOn(api, "fetchPaneDetail").mockResolvedValue(createPaneDetail());
+
+    renderPanePage();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Select output text" }));
+    const text = screen.getByRole("textbox", { name: "Output text" });
+    expect(text.scrollTop).toBe(500);
+
+    text.scrollTop = 120;
+    fetchPaneDetailSpy.mockResolvedValue(createPaneDetail({ output: "changed" }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3000);
+    });
+    expect(text.scrollTop).toBe(120);
+  });
+
   it("renders (empty) when plain output is empty", async () => {
     vi.spyOn(api, "fetchSession").mockResolvedValue({ authenticated: true, user: "alice" });
     vi.spyOn(api, "fetchPaneDetail").mockResolvedValue(createPaneDetail({ output: "" }));
