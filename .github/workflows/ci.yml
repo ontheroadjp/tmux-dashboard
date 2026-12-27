@@ -44,3 +44,15 @@ jobs:
         run: npm test
       - name: Build frontend
         run: npm run build
+
+  ci-gate:
+    if: always() && github.event_name == 'pull_request'
+    needs: [backend-tests, frontend-checks]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    env:
+      RESULTS: ${{ join(needs.*.result, ' ') }}
+    steps:
+      - name: Require successful backend and frontend checks
+        run: '[[ "$RESULTS" == "success success" ]]'
