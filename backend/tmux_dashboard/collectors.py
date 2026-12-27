@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import re
+import secrets
 import shutil
 import subprocess
-from typing import Any, Dict, Iterable, List
+import unicodedata
+from typing import Any, Dict, Iterable, List, NamedTuple
 
 from .alacritty_palette import load_alacritty_palette
 from .config import alacritty_config_path, pane_output_color_mode
@@ -19,6 +21,13 @@ SENSITIVE_PATTERNS = [
 ANSI_CSI_PATTERN = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
 # OSC sequences (e.g. OSC 8 hyperlinks) and the SO/SI charset shifts around line-drawing characters.
 NON_CSI_CONTROL_PATTERN = re.compile(r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|[\x0e\x0f]")
+
+
+class PaneCapture(NamedTuple):
+    text: str
+    # 0-based line numbers. Only positions leave the backend, never the joined text or the width (#131).
+    soft_wraps: List[int] = []
+    full_lines: List[int] = []
 
 
 def _mask_sensitive_text(text: str) -> str:
@@ -359,13 +368,63 @@ def _trim_trailing_blank_lines(output: str) -> str:
     return "".join(lines)
 
 
-def _capture_pane_output(pane_id: str, lines: int = 200, *, color: bool = False) -> str:
-    if not pane_id:
-        return ""
+def _display_width(text: str) -> int:
+    width = 0
+    for char in text:
+        if unicodedata.category(char) in ("Mn", "Me", "Cf"):
+            continue
+        width += 2 if unicodedata.east_asian_width(char) in ("W", "F") else 1
+    return width
 
-    command = ["tmux", "capture-pane", "-p", "-t", pane_id, "-S", f"-{max(lines, 1)}"]
-    if color:
-        command.append("-e")
+
+def _find_line_breaks(display: str, joined: str, pane_width: int) -> tuple[List[int], List[int]]:
+    """Return the soft-wrapped lines and the lines an application ended exactly at the right edge.
+
+    `joined` is the same screen captured with -J, which joins only the lines wrapped by the terminal.
+    It also keeps trailing spaces that `display` lacks, so spaces around a line are skipped.
+    """
+    soft_wraps: List[int] = []
+    full_lines: List[int] = []
+    position = 0
+
+    def skip_spaces() -> None:
+        nonlocal position
+        while joined.startswith(" ", position):
+            position += 1
+
+    for number, raw_line in enumerate(display.removesuffix("\n").split("\n")):
+        line = NON_CSI_CONTROL_PATTERN.sub("", ANSI_CSI_PATTERN.sub("", raw_line)).rstrip(" ")
+        text = line.lstrip(" ")
+        skip_spaces()
+        if not joined.startswith(text, position):
+            # The captures disagree, so no position can be trusted.
+            return [], []
+        position += len(text)
+        text_end = position
+        skip_spaces()
+        if joined.startswith("\n", position):
+            position += 1
+            if text and _display_width(line) == pane_width:
+                full_lines.append(number)
+        elif text and position == text_end and position < len(joined):
+            # A space at the break means the text does not continue directly.
+            soft_wraps.append(number)
+    return soft_wraps, full_lines
+
+
+def _capture_pane_output(pane_id: str, lines: int = 200, *, color: bool = False) -> PaneCapture:
+    if not pane_id:
+        return PaneCapture("")
+
+    capture = ["capture-pane", "-p", "-t", pane_id, "-S", f"-{max(lines, 1)}"]
+    # A random marker cannot be confused with pane text. One command sequence keeps polling at one
+    # process and the two captures as close together as possible (#131).
+    marker = secrets.token_hex(16)
+    command = [
+        "tmux", *capture, *(["-e"] if color else []),
+        ";", "display-message", "-p", "-t", pane_id, f"{marker} #{{pane_width}}",
+        ";", *capture, "-J",
+    ]
 
     try:
         completed = subprocess.run(
@@ -376,10 +435,15 @@ def _capture_pane_output(pane_id: str, lines: int = 200, *, color: bool = False)
             timeout=COMMAND_TIMEOUT_SEC,
         )
     except subprocess.TimeoutExpired:
-        return ""
+        return PaneCapture("")
     if completed.returncode != 0:
-        return ""
-    return _trim_trailing_blank_lines(completed.stdout)
+        return PaneCapture("")
+    display, _, rest = completed.stdout.partition(f"{marker} ")
+    pane_width, _, joined = rest.partition("\n")
+    text = _trim_trailing_blank_lines(display)
+    if not pane_width.isdecimal():
+        return PaneCapture(text)
+    return PaneCapture(text, *_find_line_breaks(display, joined, int(pane_width)))
 
 
 def _collect_pane_meta(pane_id: str) -> Dict[str, Any] | None:
@@ -495,7 +559,12 @@ def collect_pane_detail(pane_id: str) -> Dict[str, Any] | None:
         if palette is not None:
             result["output_palette"] = palette
     use_color = color_mode != "plain"
-    captured = _capture_pane_output(pane_id, color=use_color)
+    capture = _capture_pane_output(pane_id, color=use_color)
+    if capture.soft_wraps:
+        result["output_soft_wraps"] = capture.soft_wraps
+    if capture.full_lines:
+        result["output_full_lines"] = capture.full_lines
+    captured = capture.text
     if use_color and "\x1b[" in captured:
         # Omit "output" rather than sending "", which already means the pane is blank (#92).
         result["output_ansi"] = captured

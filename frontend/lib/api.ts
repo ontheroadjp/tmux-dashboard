@@ -116,6 +116,9 @@ export type PaneDetail = {
   // Omitted when output_ansi is present, so the same text is not sent twice (#92).
   output?: string;
   output_ansi?: string;
+  // 0-based output line numbers, omitted when empty (#131).
+  output_soft_wraps?: number[];
+  output_full_lines?: number[];
   output_palette?: TerminalPalette;
   allowed_actions?: string[];
 };
@@ -209,6 +212,10 @@ const snapshotRequest = createConditionalGet<Snapshot>(
   async (resp) => (await resp.json()) as Snapshot
 );
 
+function parseLineNumbers(value: unknown): number[] | undefined {
+  return Array.isArray(value) ? value.filter((item): item is number => Number.isInteger(item)) : undefined;
+}
+
 const paneDetailRequest = createConditionalGet<PaneDetail>("pane detail", async (resp) => {
   const json = (await resp.json()) as { ok: boolean } & PaneDetail;
   return {
@@ -217,6 +224,8 @@ const paneDetailRequest = createConditionalGet<PaneDetail>("pane detail", async 
     pane: json.pane,
     output: typeof json.output === "string" ? json.output : undefined,
     output_ansi: typeof json.output_ansi === "string" ? json.output_ansi : undefined,
+    output_soft_wraps: parseLineNumbers(json.output_soft_wraps),
+    output_full_lines: parseLineNumbers(json.output_full_lines),
     output_palette: json.output_palette,
     allowed_actions: Array.isArray(json.allowed_actions)
       ? json.allowed_actions.filter((item): item is string => typeof item === "string")

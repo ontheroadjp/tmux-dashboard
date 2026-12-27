@@ -17,7 +17,7 @@ import KeyboardIcon from "@mui/icons-material/Keyboard";
 import MenuIcon from "@mui/icons-material/Menu";
 import VerticalAlignBottomIcon from "@mui/icons-material/VerticalAlignBottom";
 import { parseTerminalColors, terminalDefaults, type TerminalPalette } from "../../../lib/terminal-colors";
-import { linkifyTerminalText } from "../../../lib/terminal-links";
+import { linkifyTerminalText, type LineBreaks } from "../../../lib/terminal-links";
 import { formatActionError, postAction } from "../../../lib/api";
 import { buildCdCommand, isRecognizedShell } from "../../../lib/shell";
 import { useAuthSession } from "../../../lib/useAuthSession";
@@ -60,8 +60,8 @@ type PendingInput =
   | { kind: "send"; paneId: string; afterLoad: number; draftRevision: number }
   | { kind: "quick"; paneId: string };
 
-function renderTerminalOutput(output: string, palette?: TerminalPalette) {
-  return linkifyTerminalText(parseTerminalColors(output, palette)).map(({ offset, text, style, href }) =>
+function renderTerminalOutput(output: string, breaks: LineBreaks, palette?: TerminalPalette) {
+  return linkifyTerminalText(parseTerminalColors(output, palette), breaks).map(({ offset, text, style, href }) =>
     href ? (
       <a
         key={offset}
@@ -142,6 +142,7 @@ export default function PanePage() {
     && pendingInput.paneId === detail?.pane.id
     && (pendingInput.kind === "quick" || outputLoad >= pendingInput.afterLoad);
 
+  const lineBreaks = { softWraps: detail?.output_soft_wraps, fullLines: detail?.output_full_lines };
   const canSendKeys = allowed.has("send_keys") && !busy;
   const canCreatePane = allowed.has("create_dashboard_pane") && !busy;
   const canOpenCdPicker = Boolean(detail)
@@ -424,9 +425,9 @@ export default function PanePage() {
           }}
         >
           {detail?.output_ansi
-            ? renderTerminalOutput(detail.output_ansi, detail.output_palette)
+            ? renderTerminalOutput(detail.output_ansi, lineBreaks, detail.output_palette)
             : detail
-              ? detail.output ? renderTerminalOutput(detail.output) : "(empty)"
+              ? detail.output ? renderTerminalOutput(detail.output, lineBreaks) : "(empty)"
               : "loading..."}
         </Box>
         <IconButton
