@@ -180,6 +180,39 @@ describe("PanePage", () => {
     expect(pushMock).toHaveBeenCalledWith("/");
   });
 
+  it.each([
+    {
+      name: "colored",
+      output: undefined,
+      output_ansi: "\x1b[31mPR \x1b]8;id=x1;https://example.com/pull/1\x1b\\#1\x1b]8;;\x1b\\ https://example.com/a\x1b[0m",
+      visible: "PR #1 https://example.com/a",
+      links: [["#1", "https://example.com/pull/1"], ["https://example.com/a", "https://example.com/a"]],
+    },
+    {
+      name: "plain",
+      output: "see https://example.com/a.",
+      output_ansi: undefined,
+      visible: "see https://example.com/a.",
+      links: [["https://example.com/a", "https://example.com/a"]],
+    },
+  ])("renders URLs in $name output as links that open in a new tab", async ({ output, output_ansi, visible, links }) => {
+    vi.spyOn(api, "fetchSession").mockResolvedValue({ authenticated: true, user: "alice" });
+    vi.spyOn(api, "fetchPaneDetail").mockResolvedValue(createPaneDetail({ output, output_ansi }));
+
+    renderPanePage();
+
+    const outputRegion = await screen.findByRole("region", { name: "Pane output" });
+    await waitFor(() => expect(outputRegion.textContent).toBe(visible));
+    for (const [name, href] of links) {
+      const link = within(outputRegion).getByRole("link", { name });
+      expect(link).toHaveAttribute("href", href);
+      expect(link).toHaveAttribute("title", href);
+      expect(link).toHaveAttribute("target", "_blank");
+      expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    }
+    expect(within(outputRegion).getAllByRole("link")).toHaveLength(links.length);
+  });
+
   it("renders (empty) when plain output is empty", async () => {
     vi.spyOn(api, "fetchSession").mockResolvedValue({ authenticated: true, user: "alice" });
     vi.spyOn(api, "fetchPaneDetail").mockResolvedValue(createPaneDetail({ output: "" }));

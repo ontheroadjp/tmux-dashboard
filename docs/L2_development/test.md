@@ -51,7 +51,8 @@ cd frontend && npm run build
 
 `npm run typecheck` は strict TypeScript check、`npm test` は Vitest + `jsdom` + React Testing Library による unit/component test、`npm run build` は Next.js production build を検証する。
 
-- ANSI SGR カラーパーサとデフォルト配色計算。根拠: `frontend/lib/terminal-colors.test.ts`
+- ANSI SGR カラーパーサ、OSC 8 のリンク先と制御文字の除去、デフォルト配色計算。根拠: `frontend/lib/terminal-colors.test.ts`
+- 本文の URL 検出とリンク先の制限。根拠: `frontend/lib/terminal-links.test.ts`
 - コマンドプリセットのパース、ストレージ入出力、タブ/コマンド操作。根拠: `frontend/lib/command-presets.test.ts`
 - `CommandDialog` のタブ切替、コマンド選択、編集モード CRUD/並べ替え/削除確認、保存失敗警告。根拠: `frontend/app/pane/[paneId]/CommandDialog.test.tsx`
 

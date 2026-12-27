@@ -119,4 +119,38 @@ describe("parseTerminalColors", () => {
       { offset: 11, text: "still-green", style: { color: "#00cd00", backgroundColor: undefined } },
     ]);
   });
+
+  it.each([
+    ["ST", "\x1b\\"],
+    ["BEL", "\x07"],
+  ])("turns OSC 8 terminated by %s into a link target that survives color changes", (_name, end) => {
+    const input = `\x1b[34msee \x1b]8;id=qy45y7;https://example.com/a;b${end}PR \x1b[31m#1\x1b]8;;${end} end`;
+    expect(parseTerminalColors(input).map(({ text, href, style }) => [text, href, style.color])).toEqual([
+      ["see ", undefined, "#0000ee"],
+      ["PR ", "https://example.com/a;b", "#0000ee"],
+      ["#1", "https://example.com/a;b", "#cd0000"],
+      [" end", undefined, "#cd0000"],
+    ]);
+  });
+
+  it("keeps the OSC 8 target on every line of a wrapped link", () => {
+    const input = "\x1b]8;;https://example.com/long\x1b\\https://example\n\x1b[31m.com/long\x1b]8;;\x1b\\";
+    expect(parseTerminalColors(input).map(({ text, href }) => [text, href])).toEqual([
+      ["https://example\n", "https://example.com/long"],
+      [".com/long", "https://example.com/long"],
+    ]);
+  });
+
+  it.each(["javascript:alert(1)", "file:///etc/passwd", "not a url"])(
+    "hides the OSC 8 sequence but ignores the target %j",
+    (target) => {
+      const segments = parseTerminalColors(`\x1b]8;;${target}\x1b\\text\x1b]8;;\x1b\\`);
+      expect(segments.map(({ text, href }) => [text, href])).toEqual([["text", undefined]]);
+    }
+  );
+
+  it("hides other OSC sequences and SO/SI", () => {
+    const segments = parseTerminalColors("\x1b[1m\x0elqqk\x0f \x1b]0;title\x07ok");
+    expect(segments.map(({ text }) => text).join("")).toBe("lqqk ok");
+  });
 });
