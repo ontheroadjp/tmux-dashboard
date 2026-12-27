@@ -50,6 +50,7 @@
 | `frontend/app/pane/[paneId]/PaneInputPanel.tsx` | 折りたたみ式入力フッター（コマンドボタン・クイック送信・キー入力フォーム） | `frontend/app/pane/[paneId]/PaneInputPanel.tsx` |
 | `frontend/app/pane/[paneId]/CommandDialog.tsx` | コマンドポップアップ（コマンド選択・タブ/コマンド編集 UI） | `frontend/app/pane/[paneId]/CommandDialog.tsx` |
 | `frontend/app/pane/[paneId]/DirectoryPickerDialog.tsx` | シェルペイン向け 2 タブ構成（Directory List / Bookmarks）の GUI ディレクトリピッカーダイアログ | `frontend/app/pane/[paneId]/DirectoryPickerDialog.tsx` |
+| `frontend/app/pane/[paneId]/OutputTextDialog.tsx` | ペイン出力を選択・コピーするための読み取り専用テキスト欄の全画面ダイアログ | `frontend/app/pane/[paneId]/OutputTextDialog.tsx` |
 | `frontend/app/api/` | backend proxy と cookie session（`/api/directories` を含む） | `frontend/app/api/_shared.ts`, `frontend/app/api/auth/login/route.ts`, `frontend/app/api/directories/route.ts` |
 | `frontend/lib/api.ts` | browser-side API client と型定義 | `frontend/lib/api.ts:1-372` |
 | `frontend/lib/shell.ts` | 認識対象シェル判定とシングルクォートエスケープ付き `cd` コマンド生成 | `frontend/lib/shell.ts:1-30` |
