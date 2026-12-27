@@ -25,7 +25,7 @@
 - テスト: `frontend/app/pane/[paneId]/page.test.tsx`, `frontend/app/pane/[paneId]/CommandDialog.test.tsx`, `frontend/app/pane/[paneId]/DirectoryPickerDialog.test.tsx`
 
 ## 根拠コード
-- `frontend/app/pane/[paneId]/page.tsx:1-614`
+- `frontend/app/pane/[paneId]/page.tsx:1-615`
 
 ## 変更履歴（git log より自動生成）
 

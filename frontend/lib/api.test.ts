@@ -215,7 +215,7 @@ describe("fetchPaneDetail", () => {
     expect(detail.output).toBe(expected);
   });
 
-  it("drops non-string output_ansi", async () => {
+  it("drops non-string output_ansi and malformed line numbers", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn().mockResolvedValue(
@@ -235,12 +235,16 @@ describe("fetchPaneDetail", () => {
           },
           output: "plain",
           output_ansi: 123,
+          output_soft_wraps: [0, "1", 2.5, null, 3],
+          output_full_lines: "0",
         })
       )
     );
 
     const detail = await fetchPaneDetail("%1");
     expect(detail.output_ansi).toBeUndefined();
+    expect(detail.output_soft_wraps).toEqual([0, 3]);
+    expect(detail.output_full_lines).toBeUndefined();
     expect(detail.allowed_actions).toEqual([]);
   });
 

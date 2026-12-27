@@ -195,9 +195,25 @@ describe("PanePage", () => {
       visible: "see https://example.com/a.",
       links: [["https://example.com/a", "https://example.com/a"]],
     },
-  ])("renders URLs in $name output as links that open in a new tab", async ({ output, output_ansi, visible, links }) => {
+    {
+      name: "wrapped colored",
+      output: undefined,
+      output_ansi: "\x1b[31mhttps://example.com/a\nbc\x1b[0m",
+      output_soft_wraps: [0],
+      visible: "https://example.com/a\nbc",
+      links: [["https://example.com/a", "https://example.com/abc"], ["bc", "https://example.com/abc"]],
+    },
+    {
+      name: "application-broken plain",
+      output: "https://example.com/a\n  ?b=1",
+      output_ansi: undefined,
+      output_full_lines: [0],
+      visible: "https://example.com/a\n  ?b=1",
+      links: [["https://example.com/a", "https://example.com/a?b=1"], ["?b=1", "https://example.com/a?b=1"]],
+    },
+  ])("renders URLs in $name output as links that open in a new tab", async ({ visible, links, name: _name, ...detail }) => {
     vi.spyOn(api, "fetchSession").mockResolvedValue({ authenticated: true, user: "alice" });
-    vi.spyOn(api, "fetchPaneDetail").mockResolvedValue(createPaneDetail({ output, output_ansi }));
+    vi.spyOn(api, "fetchPaneDetail").mockResolvedValue(createPaneDetail(detail));
 
     renderPanePage();
 

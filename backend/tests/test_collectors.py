@@ -1,6 +1,7 @@
 import pytest
 
 from tmux_dashboard.collectors import (
+    PaneCapture,
     _capture_pane_output,
     _mask_sensitive_text,
     _trim_trailing_blank_lines,
@@ -64,7 +65,7 @@ def test_collect_pane_detail_returns_detail_from_single_pane_query(monkeypatch):
             "error": "",
         },
     )
-    monkeypatch.setattr("tmux_dashboard.collectors._capture_pane_output", lambda *_args, **_kwargs: "hello\n")
+    monkeypatch.setattr("tmux_dashboard.collectors._capture_pane_output", lambda *_args, **_kwargs: PaneCapture("hello\n"))
 
     detail = collect_pane_detail(pane_id)
     assert detail is not None
@@ -79,7 +80,7 @@ def test_collect_pane_detail_returns_detail_from_single_pane_query(monkeypatch):
 
 def test_collect_pane_detail_returns_none_when_tmux_has_no_target(monkeypatch):
     monkeypatch.setattr("tmux_dashboard.collectors._run_command", lambda _args: "")
-    monkeypatch.setattr("tmux_dashboard.collectors._capture_pane_output", lambda *_args, **_kwargs: "ignored")
+    monkeypatch.setattr("tmux_dashboard.collectors._capture_pane_output", lambda *_args, **_kwargs: PaneCapture("ignored"))
 
     assert collect_pane_detail("%404") is None
 
@@ -104,7 +105,7 @@ def test_collect_pane_detail_includes_ansi_only_when_enabled(monkeypatch):
         "session": {}, "window": {}, "pane": {}, "output_ansi": colored,
     }
     assert len(commands) == 1
-    assert commands[0][-1] == "-e"
+    assert commands[0].count("-e") == 1
 
     monkeypatch.setenv("DASHBOARD_PANE_OUTPUT_COLOR", "0")
     commands.clear()
@@ -167,7 +168,7 @@ def test_collect_pane_detail_strips_non_color_controls_from_plain_fallback(monke
         "tmux_dashboard.collectors._collect_pane_meta",
         lambda _pane_id: {"session": {}, "window": {}, "pane": {}},
     )
-    monkeypatch.setattr("tmux_dashboard.collectors._capture_pane_output", lambda *_args, **_kwargs: captured)
+    monkeypatch.setattr("tmux_dashboard.collectors._capture_pane_output", lambda *_args, **_kwargs: PaneCapture(captured))
     monkeypatch.setenv("DASHBOARD_PANE_OUTPUT_COLOR_MODE", "standard")
 
     detail = collect_pane_detail("%42")
@@ -197,8 +198,81 @@ def test_capture_pane_output_trims_trailing_blank_lines_for_plain_and_color(monk
 
     monkeypatch.setattr("tmux_dashboard.collectors.subprocess.run", fake_run)
 
-    assert _capture_pane_output("%70") == "[18:20 ~ ]$\n"
-    assert _capture_pane_output("%70", color=True) == "\x1b[32m[18:20 ~ ]$\x1b[39m\n"
+    assert _capture_pane_output("%70").text == "[18:20 ~ ]$\n"
+    assert _capture_pane_output("%70", color=True).text == "\x1b[32m[18:20 ~ ]$\x1b[39m\n"
+
+
+def _stub_tmux_captures(monkeypatch, display: str, joined: str, width: str = "10"):
+    from subprocess import CompletedProcess
+
+    commands = []
+
+    def fake_run(command, **_kwargs):
+        commands.append(command)
+        marker = next(arg for arg in command if arg.endswith(" #{pane_width}")).split(" ")[0]
+        return CompletedProcess(command, 0, f"{display}{marker} {width}\n{joined}")
+
+    monkeypatch.setattr(
+        "tmux_dashboard.collectors._collect_pane_meta",
+        lambda _pane_id: {"session": {}, "window": {}, "pane": {}},
+    )
+    monkeypatch.setattr("tmux_dashboard.collectors.subprocess.run", fake_run)
+    return commands
+
+
+@pytest.mark.parametrize(
+    ("display", "joined", "soft_wraps", "full_lines"),
+    [
+        ("0123456789\nabcdefghij\nk\n", "0123456789abcdefghijk\n", [0, 1], None),
+        ("012345678\nnext\n", "012345678 next\n", None, None),
+        ("0123456789\n next\n", "0123456789 next\n", None, None),
+        ("0123456789\n  next\n", "0123456789\n  next\n", None, [0]),
+        ("012345678\n  next\n", "012345678 \n  next   \n", None, None),
+        ("日本語abcd\nef\n日本語abcd\n x\n", "日本語abcdef\n日本語abcd\n x\n", [0], [2]),
+        ("a\n\n0123456789\nb\n\n\n", "a  \n\n0123456789b\n\n\n", [2], None),
+        # A wrap into a blank line looks like a full line; the following lines must stay aligned.
+        ("0123456789\n\n0123456789\nab\n", "0123456789   \n0123456789ab\n", [2], [0]),
+    ],
+    ids=["three-rows", "space-before-break", "space-after-break", "application-break", "short-line",
+         "wide-characters", "blank-lines", "blank-continuation"],
+)
+@pytest.mark.parametrize("mode", ["plain", "standard", "alacritty"])
+def test_collect_pane_detail_reports_line_breaks(
+    tmp_path, monkeypatch, mode, display, joined, soft_wraps, full_lines
+):
+    monkeypatch.setenv("DASHBOARD_PANE_OUTPUT_COLOR_MODE", mode)
+    monkeypatch.setenv("DASHBOARD_ALACRITTY_CONFIG", str(tmp_path / "missing.toml"))
+    commands = _stub_tmux_captures(monkeypatch, display, joined)
+
+    detail = collect_pane_detail("%42")
+
+    assert detail.get("output_soft_wraps") == soft_wraps
+    assert detail.get("output_full_lines") == full_lines
+    assert detail["output"] == display.rstrip("\n") + "\n"
+    assert len(commands) == 1
+
+
+def test_collect_pane_detail_ignores_control_sequences_when_finding_line_breaks(monkeypatch):
+    monkeypatch.setenv("DASHBOARD_PANE_OUTPUT_COLOR_MODE", "standard")
+    display = "\x1b[31m01234\x1b]8;;https://example.com\x1b\\56789\nab\x1b]8;;\x1b\\\x1b[39m\n"
+    _stub_tmux_captures(monkeypatch, display, "0123456789ab\n")
+
+    detail = collect_pane_detail("%42")
+
+    assert detail["output_ansi"] == display
+    assert detail["output_soft_wraps"] == [0]
+
+
+@pytest.mark.parametrize(
+    ("joined", "width"),
+    [("changed\n", "10"), ("0123456789", "10"), ("", "10"), ("0123456789ab\n", "")],
+)
+def test_collect_pane_detail_omits_line_breaks_when_captures_disagree(monkeypatch, joined, width):
+    _stub_tmux_captures(monkeypatch, "0123456789\nab\n", joined, width)
+
+    assert collect_pane_detail("%42") == {
+        "session": {}, "window": {}, "pane": {}, "output": "0123456789\nab\n",
+    }
 
 
 def test_pane_color_mode_precedence_and_legacy_fallback(monkeypatch):
@@ -226,7 +300,7 @@ def test_pane_detail_applies_alacritty_palette_to_unstyled_output(tmp_path, monk
     )
     monkeypatch.setattr(
         "tmux_dashboard.collectors._capture_pane_output",
-        lambda *_args, **_kwargs: "unstyled\n",
+        lambda *_args, **_kwargs: PaneCapture("unstyled\n"),
     )
 
     detail = collect_pane_detail("%42")
