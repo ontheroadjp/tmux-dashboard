@@ -1,12 +1,15 @@
+import { toHttpHref } from "./terminal-links";
+
 type TerminalStyle = {
   color?: string;
   backgroundColor?: string;
 };
 
-type TerminalText = {
+export type TerminalText = {
   offset: number;
   text: string;
   style: TerminalStyle;
+  href?: string;
 };
 
 export type TerminalPalette = {
@@ -19,6 +22,11 @@ const standardAnsi = [
   "#000000", "#cd0000", "#00cd00", "#cdcd00", "#0000ee", "#cd00cd", "#00cdcd", "#e5e5e5",
   "#7f7f7f", "#ff0000", "#00ff00", "#ffff00", "#5c5cff", "#ff00ff", "#00ffff", "#ffffff",
 ];
+
+// tmux capture-pane -e emits CSI, OSC (OSC 8 carries hyperlink targets) and SO/SI around
+// line-drawing characters. Anything not matched here is shown as text (#129).
+const CONTROL_PATTERN =
+  /\x1b\[(?<params>[0-?]*)(?<intermediate>[ -/]*)(?<final>[@-~])|\x1b\]8;[^;\x07\x1b]*;(?<target>[^\x07\x1b]*)(?:\x07|\x1b\\)|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|[\x0e\x0f]/g;
 
 export function terminalDefaults(palette?: TerminalPalette) {
   return {
@@ -53,6 +61,7 @@ export function parseTerminalColors(output: string, palette?: TerminalPalette): 
   let color: string | undefined;
   let backgroundColor: string | undefined;
   let reverse = false;
+  let href: string | undefined;
   let offset = 0;
 
   function appendText(end: number) {
@@ -60,16 +69,22 @@ export function parseTerminalColors(output: string, palette?: TerminalPalette): 
     const style = reverse
       ? { color: backgroundColor ?? defaults.backgroundColor, backgroundColor: color ?? defaults.color }
       : { color, backgroundColor };
-    segments.push({ offset, text: output.slice(offset, end), style });
+    segments.push({ offset, text: output.slice(offset, end), style, href });
   }
 
-  // tmux capture-pane -e emits semicolon-delimited SGR colors.
-  for (const match of output.matchAll(/\x1b\[([0-?]*)([ -/]*)([@-~])/g)) {
+  for (const match of output.matchAll(CONTROL_PATTERN)) {
     appendText(match.index);
     offset = match.index + match[0].length;
-    if (match[3] !== "m" || match[2] || !/^[0-9;]*$/.test(match[1])) continue;
+    const { params = "", intermediate, final, target } = match.groups ?? {};
+    if (target !== undefined) {
+      // An empty target closes the link.
+      href = toHttpHref(target);
+      continue;
+    }
+    if (final !== "m" || intermediate || !/^[0-9;]*$/.test(params)) continue;
 
-    const codes = match[1].split(";").map(Number);
+    // tmux emits semicolon-delimited SGR colors.
+    const codes = params.split(";").map(Number);
     for (let index = 0; index < codes.length; index += 1) {
       const code = codes[index];
       if (code === 38 || code === 48 || code === 58) {

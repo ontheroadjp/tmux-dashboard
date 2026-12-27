@@ -16,7 +16,8 @@ import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import KeyboardIcon from "@mui/icons-material/Keyboard";
 import MenuIcon from "@mui/icons-material/Menu";
 import VerticalAlignBottomIcon from "@mui/icons-material/VerticalAlignBottom";
-import { parseTerminalColors, terminalDefaults } from "../../../lib/terminal-colors";
+import { parseTerminalColors, terminalDefaults, type TerminalPalette } from "../../../lib/terminal-colors";
+import { linkifyTerminalText } from "../../../lib/terminal-links";
 import { formatActionError, postAction } from "../../../lib/api";
 import { buildCdCommand, isRecognizedShell } from "../../../lib/shell";
 import { useAuthSession } from "../../../lib/useAuthSession";
@@ -58,6 +59,26 @@ const followUpButtonSx = {
 type PendingInput =
   | { kind: "send"; paneId: string; afterLoad: number; draftRevision: number }
   | { kind: "quick"; paneId: string };
+
+function renderTerminalOutput(output: string, palette?: TerminalPalette) {
+  return linkifyTerminalText(parseTerminalColors(output, palette)).map(({ offset, text, style, href }) =>
+    href ? (
+      <a
+        key={offset}
+        href={href}
+        // The target can differ from the visible text, so expose it on hover.
+        title={href}
+        target="_blank"
+        rel="noopener noreferrer"
+        style={{ ...style, color: style.color ?? "inherit", textDecoration: "underline" }}
+      >
+        {text}
+      </a>
+    ) : (
+      <span key={offset} style={style}>{text}</span>
+    )
+  );
+}
 
 export default function PanePage() {
   const params = useParams<{ paneId: string }>();
@@ -403,10 +424,10 @@ export default function PanePage() {
           }}
         >
           {detail?.output_ansi
-            ? parseTerminalColors(detail.output_ansi, detail.output_palette).map(({ offset, text, style }) => (
-              <span key={offset} style={style}>{text}</span>
-            ))
-            : detail ? detail.output || "(empty)" : "loading..."}
+            ? renderTerminalOutput(detail.output_ansi, detail.output_palette)
+            : detail
+              ? detail.output ? renderTerminalOutput(detail.output) : "(empty)"
+              : "loading..."}
         </Box>
         <IconButton
           aria-label="Open window and pane switcher"
