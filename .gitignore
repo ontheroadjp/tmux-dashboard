@@ -85,3 +85,5 @@ tmp/
 .codex/skills/
 .codex/templates/
 .codex/hooks.json
+.codex/playbooks/
+.codex/principles/
