@@ -57,6 +57,7 @@ export type KeyCatalogResolution =
   | { ok: false; reason: string };
 
 export const KEYPAD_PRESETS_STORAGE_KEY = "tmux-dashboard.keypad-presets.v1";
+const SPACE_TEXT = " ";
 
 export const EMPTY_MODIFIERS: KeyModifiers = {
   shift: false,
@@ -272,7 +273,7 @@ export function resolveCatalogKey(
       }
       return {
         ok: true,
-        draft: { kind: "text", label: "Space", text: " ", quick },
+        draft: { kind: "text", label: "Space", text: SPACE_TEXT, quick },
       };
     }
 
@@ -340,9 +341,18 @@ export function resolveCatalogKey(
   }
 }
 
+function isValidCustomText(value: string): boolean {
+  return value.trim().length > 0;
+}
+
+function isValidStoredKeypadText(value: string): boolean {
+  // Reuse the custom text rule while allowing the single-space catalog Space key (#140).
+  return value === SPACE_TEXT || isValidCustomText(value);
+}
+
 export function buildCustomTextDraft(rawText: string, quick: boolean): KeypadItemDraft | null {
   // Preserve leading and trailing spaces while rejecting empty/whitespace-only strings (#140).
-  if (rawText.trim() === "") return null;
+  if (!isValidCustomText(rawText)) return null;
   return {
     kind: "text",
     label: rawText,
@@ -405,7 +415,7 @@ function parseKeypadItem(value: unknown): KeypadItem | null {
   if (!id || value.label.trim() === "") return null;
 
   if (value.kind === "text") {
-    if (typeof value.text !== "string" || value.text.length === 0) return null;
+    if (typeof value.text !== "string" || !isValidStoredKeypadText(value.text)) return null;
     return {
       id,
       kind: "text",

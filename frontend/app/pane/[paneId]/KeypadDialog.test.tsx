@@ -210,4 +210,52 @@ describe("KeypadDialog", () => {
       screen.getByText("ブラウザに保存できませんでした。このページを閉じると変更は失われます。")
     ).toBeInTheDocument();
   });
+
+  it("resets quick-key toggle back to off after registering both a catalog key and a custom string", async () => {
+    const user = userEvent.setup();
+
+    render(
+      <KeypadDialog
+        open
+        canSendKeys
+        onClose={vi.fn()}
+        onPressItem={vi.fn()}
+      />
+    );
+
+    await user.click(screen.getByRole("button", { name: "編集" }));
+    await user.type(screen.getByLabelText("新しいレイアウト名"), "既定リセット確認");
+    await user.click(screen.getByRole("button", { name: "追加" }));
+
+    const quickSwitch = () => screen.getByRole("checkbox", { name: "クイックキー" });
+    expect(quickSwitch()).not.toBeChecked();
+
+    // Turn quick ON and add a catalog key -> switch must reset to OFF
+    await user.click(quickSwitch());
+    expect(quickSwitch()).toBeChecked();
+    await user.click(screen.getByRole("button", { name: "英字" }));
+    await user.click(screen.getByRole("button", { name: "Ctrl" }));
+    await user.click(screen.getByRole("button", { name: "Ctrl+B" }));
+    await user.click(screen.getByRole("button", { name: "キーを追加" }));
+    expect(quickSwitch()).not.toBeChecked();
+
+    // Turn quick ON and add a custom string -> switch must reset to OFF
+    await user.click(screen.getByRole("button", { name: "文字列" }));
+    await user.click(quickSwitch());
+    expect(quickSwitch()).toBeChecked();
+    await user.type(screen.getByLabelText("追加する文字列"), "OK");
+    const addButtons = screen.getAllByRole("button", { name: "追加" });
+    await user.click(addButtons[1]!);
+    expect(quickSwitch()).not.toBeChecked();
+
+    const stored = JSON.parse(window.localStorage.getItem(KEYPAD_PRESETS_STORAGE_KEY) ?? "[]") as Array<{
+      label: string;
+      items: Array<{ label: string; quick: boolean }>;
+    }>;
+    const layout = stored.find((entry) => entry.label === "既定リセット確認");
+    expect(layout?.items).toEqual([
+      expect.objectContaining({ label: "Ctrl+B", quick: true }),
+      expect.objectContaining({ label: "OK", quick: true }),
+    ]);
+  });
 });

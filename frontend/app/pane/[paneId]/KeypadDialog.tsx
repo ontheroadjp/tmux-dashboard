@@ -259,6 +259,7 @@ export function KeypadDialog({
 
     persistLayouts(nextLayouts);
     setSelectedCatalogKeyId(null);
+    setNewItemQuick(false);
   }
 
   function handleAddCustomText(e: FormEvent) {
@@ -269,6 +270,7 @@ export function KeypadDialog({
 
     persistLayouts(nextLayouts);
     setCustomText("");
+    setNewItemQuick(false);
   }
 
   function handleDeleteItem(itemId: string) {

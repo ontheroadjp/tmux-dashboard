@@ -272,10 +272,8 @@ export default function PanePage() {
   async function handleKeypadItemPress(item: KeypadItem) {
     if (item.kind === "text" && !item.quick) {
       setKeypadDialogOpen(false);
-      setKeys((prev) => {
-        draftRevisionRef.current += 1;
-        return prev + item.text;
-      });
+      draftRevisionRef.current += 1;
+      setKeys((prev) => prev + item.text);
       setInputExpanded(true);
       return;
     }

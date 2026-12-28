@@ -208,8 +208,9 @@ describe("parseKeypadLayouts, loadKeypadLayouts, and saveKeypadLayouts", () => {
         label: "Custom",
         items: [
           { id: "k1", kind: "text", label: "Space", text: " ", quick: false },
-          { id: "k2", kind: "text", label: " -n ", text: " -n ", quick: true },
-          { id: "k3", kind: "key", label: "Ctrl+B", tmuxKey: "C-b", quick: false },
+          { id: "k2", kind: "text", label: "git ", text: "git ", quick: false },
+          { id: "k3", kind: "text", label: " -n ", text: " -n ", quick: true },
+          { id: "k4", kind: "key", label: "Ctrl+B", tmuxKey: "C-b", quick: false },
         ],
       },
     ];
@@ -218,6 +219,24 @@ describe("parseKeypadLayouts, loadKeypadLayouts, and saveKeypadLayouts", () => {
     expect(storage.dump()[KEYPAD_PRESETS_STORAGE_KEY]).toBe(JSON.stringify(customLayouts));
     expect(loadKeypadLayouts(storage)).toEqual(customLayouts);
   });
+
+  it.each(["  ", "\t", "\n", " \t "])(
+    "rejects stored whitespace-only text %j other than catalog Space without overwriting storage",
+    (whitespaceText) => {
+      const raw = JSON.stringify([
+        {
+          id: "l1",
+          label: "BadSpace",
+          items: [{ id: "k1", kind: "text", label: "Blank", text: whitespaceText, quick: false }],
+        },
+      ]);
+      const storage = createMemoryStorage({ [KEYPAD_PRESETS_STORAGE_KEY]: raw });
+
+      expect(parseKeypadLayouts(raw)).toBeNull();
+      expect(loadKeypadLayouts(storage)).toEqual(createDefaultKeypadLayouts());
+      expect(storage.dump()[KEYPAD_PRESETS_STORAGE_KEY]).toBe(raw);
+    }
+  );
 
   it("rejects malformed payloads and falls back to defaults without overwriting storage", () => {
     const corrupted = "{not-valid-json";
