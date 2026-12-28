@@ -1,3 +1,10 @@
+## Repository Constraints
+
+- Backend/frontend はホストの loopback だけに公開する（Docker ではコンテナ内の `0.0.0.0` bind を許容し、ホスト側の公開先を `127.0.0.1` に保つ）。
+- action 追加時は `backend/tmux_dashboard/config.py`、`actions.py`、route/test/docs を同時に確認する。
+- stdout/stderr や未マスク secret を API response に追加しない。
+- launchd runtime の source of truth は `launchd/templates/` であり、生成済み file を直接編集しない。
+
 <!-- BEGIN core-toolkit-for-claude (install.sh) -->
 # AGENTS.md
 
