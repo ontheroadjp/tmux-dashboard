@@ -27,6 +27,18 @@ def _wait_until(predicate: Callable[[], bool], description: str) -> None:
     raise AssertionError(f"timed out waiting for {description}")
 
 
+@pytest.mark.parametrize("source,expected", [
+    ("Authorization: Bearer abc", "Authorization: Bearer [REDACTED]"),
+    ("Pwd = abc", "Pwd=[REDACTED]"),
+    ("api-key: abc", "api-key:[REDACTED]"),
+    ("Bearer abc", "Bearer [REDACTED]"),
+    ("password=a token=b", "password=[REDACTED] token=[REDACTED]"),
+    ("echo public", "echo public"),
+])
+def test_mask_exact(source: str, expected: str) -> None:
+    assert _mask_sensitive_text(source) == expected
+
+
 def test_mask_sensitive_text_redacts_secret_like_values():
     text = "python app.py password=abc token=xyz api_key=qwe"
     masked = _mask_sensitive_text(text)
@@ -117,22 +129,19 @@ def test_collect_pane_detail_includes_ansi_only_when_enabled(monkeypatch):
         return CompletedProcess(command, 0, colored if "-e" in command else "hello\n")
 
     monkeypatch.setattr("tmux_dashboard.collectors.subprocess.run", capture)
-    monkeypatch.delenv("DASHBOARD_PANE_OUTPUT_COLOR", raising=False)
     assert collect_pane_detail("%42") == {
         "session": {}, "window": {}, "pane": {}, "output_ansi": colored,
     }
     assert len(commands) == 1
     assert commands[0].count("-e") == 1
 
-    monkeypatch.setenv("DASHBOARD_PANE_OUTPUT_COLOR", "0")
     commands.clear()
-    assert collect_pane_detail("%42") == {
+    assert collect_pane_detail("%42", color_mode="plain") == {
         "session": {}, "window": {}, "pane": {}, "output": "hello\n",
     }
     assert len(commands) == 1
     assert "-e" not in commands[0]
 
-    monkeypatch.setenv("DASHBOARD_PANE_OUTPUT_COLOR", "1")
     colored = "hello\n"
     commands.clear()
     assert collect_pane_detail("%42") == {
@@ -154,8 +163,6 @@ def test_collect_pane_detail_captures_once_in_every_color_mode(
         "tmux_dashboard.collectors._collect_pane_meta",
         lambda _pane_id: {"session": {}, "window": {}, "pane": {}},
     )
-    monkeypatch.setenv("DASHBOARD_PANE_OUTPUT_COLOR_MODE", mode)
-    monkeypatch.setenv("DASHBOARD_ALACRITTY_CONFIG", str(tmp_path / "missing.toml"))
     commands = []
 
     def capture(command, **_kwargs):
@@ -164,7 +171,7 @@ def test_collect_pane_detail_captures_once_in_every_color_mode(
 
     monkeypatch.setattr("tmux_dashboard.collectors.subprocess.run", capture)
 
-    detail = collect_pane_detail("%42")
+    detail = collect_pane_detail("%42", color_mode=mode, alacritty_config_path=tmp_path / "missing.toml")
 
     assert len(commands) == 1
     assert ("-e" in commands[0]) is expects_color_flag
@@ -186,7 +193,6 @@ def test_collect_pane_detail_strips_non_color_controls_from_plain_fallback(monke
         lambda _pane_id: {"session": {}, "window": {}, "pane": {}},
     )
     monkeypatch.setattr("tmux_dashboard.collectors._capture_pane_output", lambda *_args, **_kwargs: PaneCapture(captured))
-    monkeypatch.setenv("DASHBOARD_PANE_OUTPUT_COLOR_MODE", "standard")
 
     detail = collect_pane_detail("%42")
 
@@ -257,11 +263,9 @@ def _stub_tmux_captures(monkeypatch, display: str, joined: str, width: str = "10
 def test_collect_pane_detail_reports_line_breaks(
     tmp_path, monkeypatch, mode, display, joined, soft_wraps, full_lines
 ):
-    monkeypatch.setenv("DASHBOARD_PANE_OUTPUT_COLOR_MODE", mode)
-    monkeypatch.setenv("DASHBOARD_ALACRITTY_CONFIG", str(tmp_path / "missing.toml"))
     commands = _stub_tmux_captures(monkeypatch, display, joined)
 
-    detail = collect_pane_detail("%42")
+    detail = collect_pane_detail("%42", color_mode=mode, alacritty_config_path=tmp_path / "missing.toml")
 
     assert detail.get("output_soft_wraps") == soft_wraps
     assert detail.get("output_full_lines") == full_lines
@@ -270,7 +274,6 @@ def test_collect_pane_detail_reports_line_breaks(
 
 
 def test_collect_pane_detail_ignores_control_sequences_when_finding_line_breaks(monkeypatch):
-    monkeypatch.setenv("DASHBOARD_PANE_OUTPUT_COLOR_MODE", "standard")
     display = "\x1b[31m01234\x1b]8;;https://example.com\x1b\\56789\nab\x1b]8;;\x1b\\\x1b[39m\n"
     _stub_tmux_captures(monkeypatch, display, "0123456789ab\n")
 
@@ -292,25 +295,9 @@ def test_collect_pane_detail_omits_line_breaks_when_captures_disagree(monkeypatc
     }
 
 
-def test_pane_color_mode_precedence_and_legacy_fallback(monkeypatch):
-    from tmux_dashboard.config import pane_output_color_mode
-
-    monkeypatch.delenv("DASHBOARD_PANE_OUTPUT_COLOR_MODE", raising=False)
-    monkeypatch.delenv("DASHBOARD_PANE_OUTPUT_COLOR", raising=False)
-    assert pane_output_color_mode() == "standard"
-
-    monkeypatch.setenv("DASHBOARD_PANE_OUTPUT_COLOR", "0")
-    assert pane_output_color_mode() == "plain"
-    for mode in ("plain", "standard", "alacritty"):
-        monkeypatch.setenv("DASHBOARD_PANE_OUTPUT_COLOR_MODE", mode)
-        assert pane_output_color_mode() == mode
-
-
 def test_pane_detail_applies_alacritty_palette_to_unstyled_output(tmp_path, monkeypatch):
     config = tmp_path / "alacritty.toml"
     config.write_text('[colors.primary]\nbackground = "#242C43"\n')
-    monkeypatch.setenv("DASHBOARD_PANE_OUTPUT_COLOR_MODE", "alacritty")
-    monkeypatch.setenv("DASHBOARD_ALACRITTY_CONFIG", str(config))
     monkeypatch.setattr(
         "tmux_dashboard.collectors._collect_pane_meta",
         lambda _pane_id: {"session": {}, "window": {}, "pane": {}},
@@ -320,16 +307,13 @@ def test_pane_detail_applies_alacritty_palette_to_unstyled_output(tmp_path, monk
         lambda *_args, **_kwargs: PaneCapture("unstyled\n"),
     )
 
-    detail = collect_pane_detail("%42")
+    detail = collect_pane_detail("%42", color_mode="alacritty", alacritty_config_path=config)
     assert detail["output"] == "unstyled\n"
     assert "output_ansi" not in detail
     assert detail["output_palette"]["background"] == "#242c43"
 
-    monkeypatch.setenv("DASHBOARD_ALACRITTY_CONFIG", str(tmp_path / "missing.toml"))
-    assert "output_palette" not in collect_pane_detail("%42")
-
-    monkeypatch.setenv("DASHBOARD_ALACRITTY_CONFIG", "~tmux-dashboard-test-no-user/alacritty.toml")
-    assert "output_palette" not in collect_pane_detail("%42")
+    for path in (tmp_path / "missing.toml", Path("~tmux-dashboard-test-no-user/alacritty.toml")):
+        assert "output_palette" not in collect_pane_detail("%42", color_mode="alacritty", alacritty_config_path=path)
 
 
 def test_collect_session_windows_returns_windows_and_panes_without_ps(monkeypatch):
@@ -631,10 +615,7 @@ def test_collect_session_windows_reads_exact_session_without_ps_on_real_tmux(iso
     assert collect_session_windows("missing-session") is None
 
 
-def test_collect_pane_detail_reads_wrapped_and_full_lines_on_real_tmux(isolated_tmux, monkeypatch):
-    monkeypatch.setenv("DASHBOARD_PANE_OUTPUT_COLOR_MODE", "standard")
-    monkeypatch.delenv("DASHBOARD_PANE_OUTPUT_COLOR", raising=False)
-
+def test_collect_pane_detail_reads_wrapped_and_full_lines_on_real_tmux(isolated_tmux):
     created = isolated_tmux(
         [
             "new-session",
@@ -678,10 +659,7 @@ def test_collect_pane_detail_reads_wrapped_and_full_lines_on_real_tmux(isolated_
     assert detail["output_full_lines"] == [2]
 
 
-def test_collect_pane_detail_captures_ansi_and_missing_pane_on_real_tmux(isolated_tmux, monkeypatch):
-    monkeypatch.setenv("DASHBOARD_PANE_OUTPUT_COLOR_MODE", "standard")
-    monkeypatch.delenv("DASHBOARD_PANE_OUTPUT_COLOR", raising=False)
-
+def test_collect_pane_detail_captures_ansi_and_missing_pane_on_real_tmux(isolated_tmux):
     created = isolated_tmux(
         [
             "new-session",

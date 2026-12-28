@@ -4,12 +4,7 @@ import os
 import subprocess
 from typing import Callable, Dict, List
 
-from .config import (
-    DASHBOARD_SESSION_NAME,
-    dashboard_session_height,
-    dashboard_session_max_panes,
-    dashboard_session_width,
-)
+from .config import DASHBOARD_SESSION_NAME, DashboardSessionConfig
 
 TMUX_COMMAND_TIMEOUT_SEC = 5
 PANE_LIMIT_EXCEEDED_CODE = "PANE_LIMIT_EXCEEDED"
@@ -74,46 +69,16 @@ def _action_send_keys(payload: Dict[str, object]) -> Dict[str, object]:
     return _run_tmux(["send-keys", "-t", target, *key_args])
 
 
-def _action_select_pane(payload: Dict[str, object]) -> Dict[str, object]:
-    target = _required_text(payload, "target_pane")
-    if not target:
-        return {"ok": False, "error": "target_pane is required"}
-    return _run_tmux(["select-pane", "-t", target])
+def _make_single_target_action(
+    tmux_command: str, target_key: str,
+) -> Callable[[Dict[str, object]], Dict[str, object]]:
+    def run(payload: Dict[str, object]) -> Dict[str, object]:
+        target = _required_text(payload, target_key)
+        if not target:
+            return {"ok": False, "error": f"{target_key} is required"}
+        return _run_tmux([tmux_command, "-t", target])
 
-
-def _action_select_window(payload: Dict[str, object]) -> Dict[str, object]:
-    target = _required_text(payload, "target_window")
-    if not target:
-        return {"ok": False, "error": "target_window is required"}
-    return _run_tmux(["select-window", "-t", target])
-
-
-def _action_switch_client(payload: Dict[str, object]) -> Dict[str, object]:
-    target = _required_text(payload, "target_session")
-    if not target:
-        return {"ok": False, "error": "target_session is required"}
-    return _run_tmux(["switch-client", "-t", target])
-
-
-def _action_kill_pane(payload: Dict[str, object]) -> Dict[str, object]:
-    target = _required_text(payload, "target_pane")
-    if not target:
-        return {"ok": False, "error": "target_pane is required"}
-    return _run_tmux(["kill-pane", "-t", target])
-
-
-def _action_kill_window(payload: Dict[str, object]) -> Dict[str, object]:
-    target = _required_text(payload, "target_window")
-    if not target:
-        return {"ok": False, "error": "target_window is required"}
-    return _run_tmux(["kill-window", "-t", target])
-
-
-def _action_kill_session(payload: Dict[str, object]) -> Dict[str, object]:
-    target = _required_text(payload, "target_session")
-    if not target:
-        return {"ok": False, "error": "target_session is required"}
-    return _run_tmux(["kill-session", "-t", target])
+    return run
 
 
 def _action_new_window(payload: Dict[str, object]) -> Dict[str, object]:
@@ -160,7 +125,7 @@ def _first_nonempty_line(value: object) -> str:
     return ""
 
 
-def _action_create_dashboard_pane(_payload: Dict[str, object]) -> Dict[str, object]:
+def _action_create_dashboard_pane(session: DashboardSessionConfig) -> Dict[str, object]:
     home_dir = os.path.expanduser("~")
     # split-window and select-layout reject an exact-match name without the trailing colon (#135).
     target_session = f"={DASHBOARD_SESSION_NAME}:"
@@ -170,8 +135,6 @@ def _action_create_dashboard_pane(_payload: Dict[str, object]) -> Dict[str, obje
         return has_result
 
     if not has_result.get("ok"):
-        width = dashboard_session_width()
-        height = dashboard_session_height()
         created = _run_tmux(
             [
                 "new-session",
@@ -179,9 +142,9 @@ def _action_create_dashboard_pane(_payload: Dict[str, object]) -> Dict[str, obje
                 "-s",
                 DASHBOARD_SESSION_NAME,
                 "-x",
-                str(width),
+                str(session.width),
                 "-y",
-                str(height),
+                str(session.height),
                 "-c",
                 home_dir,
                 "-P",
@@ -209,7 +172,7 @@ def _action_create_dashboard_pane(_payload: Dict[str, object]) -> Dict[str, obje
         for line in str(panes_result.get("stdout", "")).splitlines()
         if line.strip()
     ]
-    if len(pane_ids) >= dashboard_session_max_panes():
+    if len(pane_ids) >= session.max_panes:
         return {
             "ok": False,
             "code": PANE_LIMIT_EXCEEDED_CODE,
@@ -249,19 +212,22 @@ def _action_create_dashboard_pane(_payload: Dict[str, object]) -> Dict[str, obje
 
 ACTION_HANDLERS: Dict[str, Callable[[Dict[str, object]], Dict[str, object]]] = {
     "send_keys": _action_send_keys,
-    "select_pane": _action_select_pane,
-    "select_window": _action_select_window,
-    "switch_client": _action_switch_client,
-    "kill_pane": _action_kill_pane,
-    "kill_window": _action_kill_window,
-    "kill_session": _action_kill_session,
+    "select_pane": _make_single_target_action("select-pane", "target_pane"),
+    "select_window": _make_single_target_action("select-window", "target_window"),
+    "switch_client": _make_single_target_action("switch-client", "target_session"),
+    "kill_pane": _make_single_target_action("kill-pane", "target_pane"),
+    "kill_window": _make_single_target_action("kill-window", "target_window"),
+    "kill_session": _make_single_target_action("kill-session", "target_session"),
     "new_window": _action_new_window,
     "split_window": _action_split_window,
-    "create_dashboard_pane": _action_create_dashboard_pane,
 }
 
 
-def execute_action(action: str, payload: Dict[str, object]) -> Dict[str, object]:
+def execute_action(
+    action: str, payload: Dict[str, object], *, session: DashboardSessionConfig = DashboardSessionConfig(),
+) -> Dict[str, object]:
+    if action == "create_dashboard_pane":
+        return _action_create_dashboard_pane(session)
     handler = ACTION_HANDLERS.get(action)
     if handler is None:
         return {"ok": False, "error": f"unsupported action: {action}"}

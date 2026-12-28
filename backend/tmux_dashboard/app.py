@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from functools import partial
+
 from flask import Flask
 
 from .actions import execute_action
@@ -24,10 +26,14 @@ def create_app() -> Flask:
         app,
         cfg,
         auth,
-        execute_action_fn=execute_action,
+        execute_action_fn=partial(execute_action, session=cfg.dashboard_session),
         collect_tmux_state_fn=collect_tmux_state,
         collect_network_state_fn=collect_network_state,
-        collect_pane_detail_fn=collect_pane_detail,
+        collect_pane_detail_fn=partial(
+            collect_pane_detail,
+            color_mode=cfg.pane_output_color_mode,
+            alacritty_config_path=cfg.alacritty_config_path,
+        ),
         collect_session_windows_fn=collect_session_windows,
         list_directories_fn=list_directories,
     )

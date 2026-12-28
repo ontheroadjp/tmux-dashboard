@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import hmac
 import ipaddress
 import json
 from typing import Callable
@@ -125,7 +126,14 @@ def register_routes(
         user = str(payload.get("user", "")).strip()
         password = str(payload.get("password", "")).strip()
 
-        if user != cfg.auth_user or password != cfg.auth_password:
+        # Compare both fields even on a username mismatch. JSON can contain lone surrogates (#80).
+        user_matches = hmac.compare_digest(
+            user.encode("utf-8", errors="surrogatepass"), cfg.auth_user.encode("utf-8", errors="surrogatepass"),
+        )
+        password_matches = hmac.compare_digest(
+            password.encode("utf-8", errors="surrogatepass"), cfg.auth_password.encode("utf-8", errors="surrogatepass"),
+        )
+        if not (user_matches and password_matches):
             auth.register_login_failure(ip, now_ts)
             app.logger.warning("auth.login.failed ip=%s user=%s", ip, user or "<empty>")
             return jsonify({"ok": False, "error": "invalid credentials"}), 401
