@@ -1,6 +1,22 @@
 import os
+import time
+from typing import Callable
+
+import pytest
 
 from tmux_dashboard.actions import PANE_LIMIT_EXCEEDED_CODE, execute_action
+
+POLL_TIMEOUT_SEC = 5.0
+POLL_INTERVAL_SEC = 0.05
+
+
+def _wait_until(predicate: Callable[[], bool], description: str) -> None:
+    deadline = time.monotonic() + POLL_TIMEOUT_SEC
+    while time.monotonic() < deadline:
+        if predicate():
+            return
+        time.sleep(POLL_INTERVAL_SEC)
+    raise AssertionError(f"timed out waiting for {description}")
 
 
 def test_send_keys_literal_mode_routes_to_explicit_l_flag(monkeypatch):
@@ -219,3 +235,216 @@ def test_create_dashboard_pane_adds_pane_to_existing_session_on_real_tmux(monkey
         panes_by_session.setdefault(session, []).append(pane_id)
     assert panes_by_session["tmux-dashboard"] == [first["pane_id"], second["pane_id"]]
     assert len(panes_by_session["tmux-dashboard-other"]) == 1
+
+
+def test_send_keys_sends_literal_text_and_key_names_on_real_tmux(isolated_tmux):
+    created = isolated_tmux(
+        [
+            "new-session",
+            "-d",
+            "-s",
+            "work",
+            "-x",
+            "80",
+            "-y",
+            "24",
+            "-P",
+            "-F",
+            "#{pane_id}",
+            "sh -c 'IFS= read -r line; printf \"GOT:%s\\n\" \"$line\"; cat'",
+        ]
+    )
+    assert created["ok"] is True, created
+    pane_id = str(created["stdout"])
+
+    # Send tmux key-like words in literal mode and real key names alongside them so a
+    # dropped or misplaced -l flag would submit early or interrupt the reader.
+    assert execute_action("send_keys", {"target_pane": pane_id, "keys": ["-l", "Enter"]})["ok"] is True
+    assert execute_action("send_keys", {"target_pane": pane_id, "keys": ["Space"]})["ok"] is True
+    assert execute_action("send_keys", {"target_pane": pane_id, "keys": ["-l", "C-c"]})["ok"] is True
+    assert execute_action("send_keys", {"target_pane": pane_id, "keys": ["Enter"]})["ok"] is True
+
+    captured = ""
+
+    def has_expected_output() -> bool:
+        nonlocal captured
+        result = isolated_tmux(["capture-pane", "-p", "-t", pane_id])
+        captured = str(result.get("stdout", ""))
+        return "GOT:Enter C-c" in captured
+
+    _wait_until(has_expected_output, "send_keys output to appear in pane")
+    assert "GOT:Enter C-c" in captured
+
+
+def test_select_pane_switches_active_pane_on_real_tmux(isolated_tmux):
+    first = isolated_tmux(["new-session", "-d", "-s", "work", "-P", "-F", "#{pane_id}"])
+    assert first["ok"] is True, first
+    pane1 = str(first["stdout"])
+
+    second = isolated_tmux(["split-window", "-t", "=work:", "-P", "-F", "#{pane_id}"])
+    assert second["ok"] is True, second
+    pane2 = str(second["stdout"])
+
+    before = dict(
+        line.split()
+        for line in str(isolated_tmux(["list-panes", "-t", "=work:", "-F", "#{pane_id} #{pane_active}"])["stdout"]).splitlines()
+    )
+    assert before == {pane1: "0", pane2: "1"}
+
+    result = execute_action("select_pane", {"target_pane": pane1})
+
+    assert result["ok"] is True, result
+    after = dict(
+        line.split()
+        for line in str(isolated_tmux(["list-panes", "-t", "=work:", "-F", "#{pane_id} #{pane_active}"])["stdout"]).splitlines()
+    )
+    assert after == {pane1: "1", pane2: "0"}
+
+
+def test_select_window_switches_active_window_on_real_tmux(isolated_tmux):
+    first = isolated_tmux(["new-session", "-d", "-s", "work", "-P", "-F", "#{window_id}"])
+    assert first["ok"] is True, first
+    win1 = str(first["stdout"])
+
+    second = isolated_tmux(["new-window", "-t", "=work:", "-P", "-F", "#{window_id}"])
+    assert second["ok"] is True, second
+    win2 = str(second["stdout"])
+
+    before = dict(
+        line.split()
+        for line in str(isolated_tmux(["list-windows", "-t", "=work", "-F", "#{window_id} #{window_active}"])["stdout"]).splitlines()
+    )
+    assert before == {win1: "0", win2: "1"}
+
+    result = execute_action("select_window", {"target_window": win1})
+
+    assert result["ok"] is True, result
+    after = dict(
+        line.split()
+        for line in str(isolated_tmux(["list-windows", "-t", "=work", "-F", "#{window_id} #{window_active}"])["stdout"]).splitlines()
+    )
+    assert after == {win1: "1", win2: "0"}
+
+
+def test_switch_client_switches_attached_client_session_on_real_tmux(isolated_tmux):
+    assert isolated_tmux(["new-session", "-d", "-s", "alpha"])["ok"] is True
+    assert isolated_tmux(["new-session", "-d", "-s", "beta"])["ok"] is True
+
+    with isolated_tmux.attach_client("alpha"):
+        before = isolated_tmux(["list-clients", "-F", "#{client_session}"])
+        assert before["ok"] is True, before
+        assert before["stdout"] == "alpha"
+
+        result = execute_action("switch_client", {"target_session": "beta"})
+
+        assert result["ok"] is True, result
+        after = isolated_tmux(["list-clients", "-F", "#{client_session}"])
+        assert after["ok"] is True, after
+        assert after["stdout"] == "beta"
+
+    remaining = isolated_tmux(["list-clients", "-F", "#{client_session}"])
+    assert remaining["ok"] is True, remaining
+    assert remaining["stdout"] == ""
+
+
+def test_kill_pane_removes_target_pane_on_real_tmux(isolated_tmux):
+    first = isolated_tmux(["new-session", "-d", "-s", "work", "-P", "-F", "#{pane_id}"])
+    assert first["ok"] is True, first
+    pane1 = str(first["stdout"])
+
+    second = isolated_tmux(["split-window", "-t", "=work:", "-P", "-F", "#{pane_id}"])
+    assert second["ok"] is True, second
+    pane2 = str(second["stdout"])
+
+    result = execute_action("kill_pane", {"target_pane": pane2})
+
+    assert result["ok"] is True, result
+    panes = str(isolated_tmux(["list-panes", "-t", "=work:", "-F", "#{pane_id}"])["stdout"]).splitlines()
+    assert panes == [pane1]
+
+
+def test_kill_window_removes_target_window_on_real_tmux(isolated_tmux):
+    first = isolated_tmux(["new-session", "-d", "-s", "work", "-P", "-F", "#{window_id}"])
+    assert first["ok"] is True, first
+    win1 = str(first["stdout"])
+
+    second = isolated_tmux(["new-window", "-t", "=work:", "-P", "-F", "#{window_id}"])
+    assert second["ok"] is True, second
+    win2 = str(second["stdout"])
+
+    result = execute_action("kill_window", {"target_window": win2})
+
+    assert result["ok"] is True, result
+    windows = str(isolated_tmux(["list-windows", "-t", "=work", "-F", "#{window_id}"])["stdout"]).splitlines()
+    assert windows == [win1]
+
+
+def test_kill_session_removes_target_session_on_real_tmux(isolated_tmux):
+    assert isolated_tmux(["new-session", "-d", "-s", "keep"])["ok"] is True
+    assert isolated_tmux(["new-session", "-d", "-s", "drop"])["ok"] is True
+
+    result = execute_action("kill_session", {"target_session": "drop"})
+
+    assert result["ok"] is True, result
+    sessions = str(isolated_tmux(["list-sessions", "-F", "#{session_name}"])["stdout"]).splitlines()
+    assert sessions == ["keep"]
+
+
+def test_new_window_adds_named_window_to_session_on_real_tmux(isolated_tmux):
+    assert isolated_tmux(["new-session", "-d", "-s", "work", "-n", "main"])["ok"] is True
+
+    result = execute_action("new_window", {"target_session": "work", "window_name": "logs"})
+
+    assert result["ok"] is True, result
+    windows = str(isolated_tmux(["list-windows", "-t", "=work", "-F", "#{window_name}"])["stdout"]).splitlines()
+    assert windows == ["main", "logs"]
+
+
+@pytest.mark.parametrize(
+    ("direction", "percentage"),
+    [("vertical", "25"), ("horizontal", "30")],
+)
+def test_split_window_respects_direction_and_percentage_on_real_tmux(isolated_tmux, direction, percentage):
+    created = isolated_tmux(["new-session", "-d", "-s", "work", "-x", "100", "-y", "40", "-P", "-F", "#{pane_id}"])
+    assert created["ok"] is True, created
+    pane_id = str(created["stdout"])
+
+    initial = isolated_tmux(["list-panes", "-t", "=work:", "-F", "#{pane_width} #{pane_height}"])
+    assert initial["ok"] is True, initial
+    initial_width, initial_height = (int(part) for part in str(initial["stdout"]).split())
+
+    result = execute_action(
+        "split_window",
+        {"target_pane": pane_id, "direction": direction, "percentage": percentage},
+    )
+
+    assert result["ok"] is True, result
+    raw_panes = str(
+        isolated_tmux(
+            ["list-panes", "-t", "=work:", "-F", "#{pane_left} #{pane_top} #{pane_width} #{pane_height}"]
+        )["stdout"]
+    ).splitlines()
+    panes = sorted(
+        (tuple(int(part) for part in line.split()) for line in raw_panes),
+        key=lambda item: (item[0], item[1]),
+    )
+    assert len(panes) == 2
+    first_left, first_top, first_width, first_height = panes[0]
+    second_left, second_top, second_width, second_height = panes[1]
+
+    if direction == "vertical":
+        assert first_left == 0 and second_left == 0
+        assert first_width == initial_width and second_width == initial_width
+        assert first_top == 0
+        assert second_top == first_height + 1
+        assert first_height + second_height + 1 == initial_height
+        assert second_height < first_height
+        assert abs(second_height - round(initial_height * int(percentage) / 100)) <= 2
+    else:
+        assert first_top == 0 and second_top == 0
+        assert first_height == initial_height and second_height == initial_height
+        assert first_left == 0
+        assert second_left == first_width + 1
+        assert first_width + second_width + 1 == initial_width
+        assert second_width < first_width
+        assert abs(second_width - round(initial_width * int(percentage) / 100)) <= 2

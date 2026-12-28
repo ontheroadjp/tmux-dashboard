@@ -1,3 +1,7 @@
+from pathlib import Path
+import time
+from typing import Callable
+
 import pytest
 
 from tmux_dashboard.collectors import (
@@ -9,6 +13,18 @@ from tmux_dashboard.collectors import (
     collect_session_windows,
     collect_tmux_state,
 )
+
+POLL_TIMEOUT_SEC = 5.0
+POLL_INTERVAL_SEC = 0.05
+
+
+def _wait_until(predicate: Callable[[], bool], description: str) -> None:
+    deadline = time.monotonic() + POLL_TIMEOUT_SEC
+    while time.monotonic() < deadline:
+        if predicate():
+            return
+        time.sleep(POLL_INTERVAL_SEC)
+    raise AssertionError(f"timed out waiting for {description}")
 
 
 def test_mask_sensitive_text_redacts_secret_like_values():
@@ -31,6 +47,7 @@ def test_mask_sensitive_text_redacts_bearer_token():
 
 def test_collect_pane_detail_returns_detail_from_single_pane_query(monkeypatch):
     pane_id = "%42"
+    monkeypatch.setattr("tmux_dashboard.collectors._collect_pane_meta", lambda _pane_id: None)
     monkeypatch.setattr(
         "tmux_dashboard.collectors.collect_tmux_state",
         lambda: {
@@ -454,3 +471,246 @@ def test_collect_tmux_state_skips_ps_when_no_valid_pids(monkeypatch):
     assert all(cmd[0] != "ps" for cmd in commands)
     panes = state["sessions"][0]["windows"][0]["panes"]
     assert [pane["process"] for pane in panes] == [{}, {}, {}]
+
+
+def test_collect_tmux_state_reads_isolated_server_and_enriches_ps_on_real_tmux(isolated_tmux, tmp_path):
+    # Before starting a session on the isolated socket, no default server may leak through.
+    empty_state = collect_tmux_state()
+    assert empty_state == {
+        "available": True,
+        "running": False,
+        "sessions": [],
+        "error": "no running tmux server",
+    }
+
+    beta_dir = tmp_path.resolve()
+    beta_created = isolated_tmux(
+        [
+            "new-session",
+            "-d",
+            "-s",
+            "beta",
+            "-n",
+            "main",
+            "-c",
+            str(beta_dir),
+            "-P",
+            "-F",
+            "#{pane_id}",
+        ]
+    )
+    assert beta_created["ok"] is True, beta_created
+    beta_pane_id = str(beta_created["stdout"])
+
+    alpha_created = isolated_tmux(
+        [
+            "new-session",
+            "-d",
+            "-s",
+            "alpha",
+            "-n",
+            "editor",
+            "-P",
+            "-F",
+            "#{window_id}\t#{pane_id}",
+        ]
+    )
+    assert alpha_created["ok"] is True, alpha_created
+    alpha_win1, alpha_pane1 = str(alpha_created["stdout"]).split("\t")
+
+    alpha_split = isolated_tmux(["split-window", "-t", "=alpha:", "-P", "-F", "#{pane_id}"])
+    assert alpha_split["ok"] is True, alpha_split
+    alpha_pane2 = str(alpha_split["stdout"])
+
+    alpha_second_win = isolated_tmux(
+        [
+            "new-window",
+            "-t",
+            "=alpha:",
+            "-n",
+            "logs",
+            "-P",
+            "-F",
+            "#{window_id}\t#{pane_id}",
+        ]
+    )
+    assert alpha_second_win["ok"] is True, alpha_second_win
+    alpha_win2, alpha_pane3 = str(alpha_second_win["stdout"]).split("\t")
+
+    state = collect_tmux_state()
+
+    assert state["available"] is True
+    assert state["running"] is True
+    assert state["error"] == ""
+    assert [session["name"] for session in state["sessions"]] == ["alpha", "beta"]
+
+    alpha_session, beta_session = state["sessions"]
+    assert alpha_session["window_count"] == 2
+    assert alpha_session["attached"] is False
+    assert [window["id"] for window in alpha_session["windows"]] == [alpha_win1, alpha_win2]
+    assert [window["name"] for window in alpha_session["windows"]] == ["editor", "logs"]
+    assert [window["pane_count"] for window in alpha_session["windows"]] == [2, 1]
+    assert [pane["id"] for pane in alpha_session["windows"][0]["panes"]] == [alpha_pane1, alpha_pane2]
+    assert [pane["id"] for pane in alpha_session["windows"][1]["panes"]] == [alpha_pane3]
+
+    assert beta_session["window_count"] == 1
+    assert beta_session["attached"] is False
+    assert len(beta_session["windows"]) == 1
+    assert beta_session["windows"][0]["name"] == "main"
+    beta_pane = beta_session["windows"][0]["panes"][0]
+    assert beta_pane["id"] == beta_pane_id
+    assert Path(str(beta_pane["current_path"])).resolve() == beta_dir
+
+    all_panes = [
+        pane
+        for session in state["sessions"]
+        for window in session["windows"]
+        for pane in window["panes"]
+    ]
+    assert len(all_panes) == 4
+    for pane in all_panes:
+        assert str(pane["pid"]).isdigit()
+        assert pane["process"]["pid"] == pane["pid"]
+        assert pane["process"]["user"] != ""
+        assert pane["process"]["command"] != ""
+
+
+def test_collect_session_windows_reads_exact_session_without_ps_on_real_tmux(isolated_tmux):
+    created = isolated_tmux(
+        [
+            "new-session",
+            "-d",
+            "-s",
+            "dev",
+            "-n",
+            "editor",
+            "-P",
+            "-F",
+            "#{window_id}\t#{pane_id}",
+        ]
+    )
+    assert created["ok"] is True, created
+    win1, pane1 = str(created["stdout"]).split("\t")
+
+    split = isolated_tmux(["split-window", "-t", "=dev:", "-P", "-F", "#{pane_id}"])
+    assert split["ok"] is True, split
+    pane2 = str(split["stdout"])
+
+    second_win = isolated_tmux(
+        [
+            "new-window",
+            "-t",
+            "=dev:",
+            "-n",
+            "logs",
+            "-P",
+            "-F",
+            "#{window_id}\t#{pane_id}",
+        ]
+    )
+    assert second_win["ok"] is True, second_win
+    win2, pane3 = str(second_win["stdout"]).split("\t")
+
+    # A prefix-similar session must not match exact session lookup (=dev).
+    assert isolated_tmux(["new-session", "-d", "-s", "dev-other", "-n", "ignored"])["ok"] is True
+
+    result = collect_session_windows("dev")
+
+    assert result is not None
+    assert result["session"] == "dev"
+    assert [window["id"] for window in result["windows"]] == [win1, win2]
+    assert [window["name"] for window in result["windows"]] == ["editor", "logs"]
+    assert [window["active"] for window in result["windows"]] == [False, True]
+    assert [window["pane_count"] for window in result["windows"]] == [2, 1]
+    assert [pane["id"] for pane in result["windows"][0]["panes"]] == [pane1, pane2]
+    assert [pane["id"] for pane in result["windows"][1]["panes"]] == [pane3]
+    for window in result["windows"]:
+        for pane in window["panes"]:
+            assert pane["process"] == {}
+
+    assert collect_session_windows("missing-session") is None
+
+
+def test_collect_pane_detail_reads_wrapped_and_full_lines_on_real_tmux(isolated_tmux, monkeypatch):
+    monkeypatch.setenv("DASHBOARD_PANE_OUTPUT_COLOR_MODE", "standard")
+    monkeypatch.delenv("DASHBOARD_PANE_OUTPUT_COLOR", raising=False)
+
+    created = isolated_tmux(
+        [
+            "new-session",
+            "-d",
+            "-s",
+            "detail",
+            "-n",
+            "inspect",
+            "-x",
+            "20",
+            "-y",
+            "10",
+            "-P",
+            "-F",
+            "#{window_id}\t#{pane_id}",
+            "sh -c 'printf \"0123456789abcdefghijWRAP\\n01234567890123456789\\nDONE\\n\"; cat'",
+        ]
+    )
+    assert created["ok"] is True, created
+    win_id, pane_id = str(created["stdout"]).split("\t")
+
+    detail = None
+
+    def has_done_line() -> bool:
+        nonlocal detail
+        detail = collect_pane_detail(pane_id)
+        return detail is not None and "DONE\n" in str(detail.get("output", ""))
+
+    _wait_until(has_done_line, "wrapped pane output to appear")
+    assert detail is not None
+    assert detail["session"] == {"name": "detail", "attached": False}
+    assert detail["window"]["id"] == win_id
+    assert detail["window"]["name"] == "inspect"
+    assert detail["window"]["active"] is True
+    assert detail["pane"]["id"] == pane_id
+    assert str(detail["pane"]["pid"]).isdigit()
+    assert detail["pane"]["process"]["pid"] == detail["pane"]["pid"]
+    assert detail["output"] == "0123456789abcdefghij\nWRAP\n01234567890123456789\nDONE\n"
+    assert "output_ansi" not in detail
+    assert detail["output_soft_wraps"] == [0]
+    assert detail["output_full_lines"] == [2]
+
+
+def test_collect_pane_detail_captures_ansi_and_missing_pane_on_real_tmux(isolated_tmux, monkeypatch):
+    monkeypatch.setenv("DASHBOARD_PANE_OUTPUT_COLOR_MODE", "standard")
+    monkeypatch.delenv("DASHBOARD_PANE_OUTPUT_COLOR", raising=False)
+
+    created = isolated_tmux(
+        [
+            "new-session",
+            "-d",
+            "-s",
+            "color",
+            "-x",
+            "40",
+            "-y",
+            "10",
+            "-P",
+            "-F",
+            "#{pane_id}",
+            "sh -c 'printf \"\\033[31mRED\\033[0m\\nDONE\\n\"; cat'",
+        ]
+    )
+    assert created["ok"] is True, created
+    pane_id = str(created["stdout"])
+
+    detail = None
+
+    def has_ansi_output() -> bool:
+        nonlocal detail
+        detail = collect_pane_detail(pane_id)
+        return detail is not None and "DONE\n" in str(detail.get("output_ansi", ""))
+
+    _wait_until(has_ansi_output, "ANSI pane output to appear")
+    assert detail is not None
+    assert "output" not in detail
+    assert "\x1b[31m" in str(detail["output_ansi"])
+    assert "RED" in str(detail["output_ansi"])
+    assert collect_pane_detail("%999999") is None
