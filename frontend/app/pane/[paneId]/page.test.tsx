@@ -1614,6 +1614,44 @@ describe("PanePage", () => {
     expect(screen.queryByRole("button", { name: "Open directory picker" })).not.toBeInTheDocument();
   });
 
+  it.each([
+    { command: "zsh", hasCdButton: true },
+    { command: "vim", hasCdButton: false },
+  ])("keeps the output text button at the top right for a $command pane", async ({ command, hasCdButton }) => {
+    vi.spyOn(api, "fetchSession").mockResolvedValue({ authenticated: true, user: "alice" });
+    vi.spyOn(api, "fetchPaneDetail").mockResolvedValue(
+      createPaneDetail({
+        pane: {
+          id: "%1",
+          index: 0,
+          active: true,
+          pid: "100",
+          current_command: command,
+          current_path: "/workspace",
+          title: "shell",
+          process: {},
+        },
+        allowed_actions: ["send_keys"],
+      })
+    );
+
+    renderPanePage();
+    expect(await screen.findByText("plain output line")).toBeInTheDocument();
+
+    const selectButton = screen.getByRole("button", { name: "Select output text" });
+    expect(selectButton).toHaveStyle({ position: "absolute", top: "12px", right: "12px" });
+
+    const cdButton = screen.queryByRole("button", { name: "Open directory picker" });
+    if (!hasCdButton) {
+      expect(cdButton).not.toBeInTheDocument();
+      return;
+    }
+    // 12px inset + 44px button + 12px gap keeps the two buttons apart.
+    expect(cdButton).toHaveStyle({ position: "absolute", top: "12px", right: "68px" });
+    // The tab order must follow the visual order from left to right.
+    expect(cdButton?.compareDocumentPosition(selectButton)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
   it("opens directory picker for shell pane and sends C-u, escaped cd command, and Enter on Confirm", async () => {
     const user = userEvent.setup();
     vi.spyOn(api, "fetchSession").mockResolvedValue({ authenticated: true, user: "alice" });

@@ -499,20 +499,6 @@ export default function PanePage() {
         >
           <MenuIcon />
         </IconButton>
-        <IconButton
-          aria-label="Select output text"
-          aria-haspopup="dialog"
-          disabled={!detail}
-          onClick={handleOpenOutputText}
-          sx={{
-            ...outputButtonSx,
-            position: "absolute",
-            top: `${OUTPUT_BUTTON_INSET}px`,
-            left: `calc(50% - ${OUTPUT_BUTTON_SIZE / 2}px)`,
-          }}
-        >
-          <SelectAllIcon />
-        </IconButton>
         {canOpenCdPicker ? (
           <IconButton
             aria-label="Open directory picker"
@@ -524,7 +510,7 @@ export default function PanePage() {
               ...outputButtonSx,
               position: "absolute",
               top: `${OUTPUT_BUTTON_INSET}px`,
-              right: `${OUTPUT_BUTTON_INSET}px`,
+              right: `${OUTPUT_BUTTON_SIZE + 2 * OUTPUT_BUTTON_INSET}px`,
               fontFamily: "monospace",
               fontSize: "0.875rem",
               fontWeight: 700,
@@ -534,6 +520,20 @@ export default function PanePage() {
             cd
           </IconButton>
         ) : null}
+        <IconButton
+          aria-label="Select output text"
+          aria-haspopup="dialog"
+          disabled={!detail}
+          onClick={handleOpenOutputText}
+          sx={{
+            ...outputButtonSx,
+            position: "absolute",
+            top: `${OUTPUT_BUTTON_INSET}px`,
+            right: `${OUTPUT_BUTTON_INSET}px`,
+          }}
+        >
+          <SelectAllIcon />
+        </IconButton>
         {showFollowUp && pendingInput ? (
           <Stack
             role="group"
