@@ -57,7 +57,6 @@ type KeypadDialogProps = {
   sendKeysAllowed: boolean;
   busy: boolean;
   followUpVisible: boolean;
-  disableRestoreFocus?: boolean;
   onClose: () => void;
   onExited?: () => void;
   onPressItem: (item: KeypadItem) => void;
@@ -137,7 +136,6 @@ export function KeypadDialog({
   sendKeysAllowed,
   busy,
   followUpVisible,
-  disableRestoreFocus = false,
   onClose,
   onExited,
   onPressItem,
@@ -309,7 +307,6 @@ export function KeypadDialog({
     <Dialog
       open={open}
       onClose={handleClose}
-      disableRestoreFocus={disableRestoreFocus || followUpVisible}
       fullWidth
       maxWidth="xs"
       aria-labelledby="pane-keypad-dialog-title"

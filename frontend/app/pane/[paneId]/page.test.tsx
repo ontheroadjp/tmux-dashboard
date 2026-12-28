@@ -565,7 +565,7 @@ describe("PanePage", () => {
     });
     expect(screen.getByRole("dialog")).toBeInTheDocument();
 
-    // Enter (quick=true) sends Enter, closes keypad & input, preserves draft, and shows no follow-up
+    // Enter (quick=true) sends Enter, closes keypad & input, focuses input toggle, preserves draft, and shows no follow-up
     await user.click(screen.getByRole("button", { name: "Enter" }));
     expect(postActionSpy).toHaveBeenLastCalledWith("send_keys", {
       target_pane: "%1",
@@ -575,6 +575,7 @@ describe("PanePage", () => {
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     });
     expect(screen.getByRole("button", { name: "Show input" })).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByRole("button", { name: "Show input" })).toHaveFocus();
     expect(screen.queryByRole("button", { name: "Send Enter" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Close" })).not.toBeInTheDocument();
 
@@ -903,6 +904,14 @@ describe("PanePage", () => {
       expect(screen.queryByRole("button", { name: "Cancel" })).not.toBeInTheDocument();
     });
     expect(screen.getByRole("button", { name: "キーパッド" })).toBeEnabled();
+
+    // 4. Closing KeypadDialog with the close button restores focus to the Keypad button
+    await user.click(screen.getByRole("button", { name: "キーパッド" }));
+    await user.click(screen.getByRole("button", { name: "キーパッドを閉じる" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+    expect(screen.getByRole("button", { name: "キーパッド" })).toHaveFocus();
   });
 
   it("loads session windows on demand and switches windows and panes via PaneSwitcherDrawer", async () => {

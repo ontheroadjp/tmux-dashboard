@@ -666,7 +666,6 @@ export default function PanePage() {
         sendKeysAllowed={sendKeysAllowed}
         busy={busy}
         followUpVisible={showFollowUp}
-        disableRestoreFocus={focusInputToggleAfterKeypadCloseRef.current}
         onClose={() => setKeypadDialogOpen(false)}
         onExited={handleKeypadDialogExited}
         onPressItem={(item) => void handleKeypadItemPress(item)}
