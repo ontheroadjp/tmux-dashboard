@@ -12,7 +12,6 @@ import {
   Stack,
   Typography,
 } from "@mui/material";
-import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import MenuIcon from "@mui/icons-material/Menu";
 import SelectAllIcon from "@mui/icons-material/SelectAll";
 import VerticalAlignBottomIcon from "@mui/icons-material/VerticalAlignBottom";
@@ -484,11 +483,11 @@ export default function PanePage() {
               ? detail.output ? renderTerminalOutput(detail.output, lineBreaks) : "(empty)"
               : "loading..."}
         </Box>
+        {/* Stays enabled without detail: the sidebar has the only link to the top page (#145). */}
         <IconButton
           aria-label="Open window and pane switcher"
           aria-expanded={sidebarOpen}
           aria-controls={sidebarOpen ? "pane-switcher-drawer" : undefined}
-          disabled={!detail}
           onClick={handleSidebarOpen}
           sx={{
             ...outputButtonSx,
@@ -582,34 +581,19 @@ export default function PanePage() {
             )}
           </Stack>
         ) : null}
-        <Box
-          role="group"
-          aria-label="Pane controls"
+        <IconButton
+          aria-label="Jump to latest output"
+          disabled={!detail}
+          onClick={() => scrollToLatest()}
           sx={{
+            ...outputButtonSx,
             position: "absolute",
-            insetInline: `${OUTPUT_BUTTON_INSET}px`,
             bottom: `${OUTPUT_BUTTON_INSET}px`,
-            display: "grid",
-            gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
-            pointerEvents: "none",
+            left: `calc(50% - ${OUTPUT_BUTTON_SIZE / 2}px)`,
           }}
         >
-          <IconButton
-            aria-label="Back to dashboard"
-            onClick={() => router.push("/")}
-            sx={{ ...outputButtonSx, justifySelf: "start" }}
-          >
-            <ArrowBackIcon />
-          </IconButton>
-          <IconButton
-            aria-label="Jump to latest output"
-            disabled={!detail}
-            onClick={() => scrollToLatest()}
-            sx={{ ...outputButtonSx, justifySelf: "center" }}
-          >
-            <VerticalAlignBottomIcon />
-          </IconButton>
-        </Box>
+          <VerticalAlignBottomIcon />
+        </IconButton>
       </Box>
 
       <PaneInputPanel

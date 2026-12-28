@@ -6,6 +6,14 @@ import EditIcon from "@mui/icons-material/Edit";
 import KeyboardIcon from "@mui/icons-material/Keyboard";
 import TerminalIcon from "@mui/icons-material/Terminal";
 
+const footerButtonSx = {
+  minHeight: 50,
+  minWidth: 0,
+  px: 0.75,
+  // A wrapped label would make the button taller than minHeight on narrow screens (#145).
+  whiteSpace: "nowrap",
+} as const;
+
 type PaneInputPanelProps = {
   hasDetail: boolean;
   expanded: boolean;
@@ -67,30 +75,30 @@ export function PaneInputPanel({
         <Button
           variant="outlined"
           size="small"
-          startIcon={<TerminalIcon fontSize="small" />}
+          aria-label="コマンド"
           disabled={!hasDetail}
           onClick={onOpenCommandDialog}
           aria-haspopup="dialog"
           aria-expanded={commandDialogOpen}
           aria-controls={commandDialogOpen ? "pane-command-dialog" : undefined}
-          sx={{ minWidth: 0, px: 0.75, whiteSpace: "nowrap" }}
+          sx={footerButtonSx}
           fullWidth
         >
-          コマンド
+          <TerminalIcon fontSize="small" />
         </Button>
         <Button
           variant="outlined"
           size="small"
-          startIcon={<KeyboardIcon fontSize="small" />}
+          aria-label="キーパッド"
           disabled={!hasDetail || keypadDisabled}
           onClick={onOpenKeypadDialog}
           aria-haspopup="dialog"
           aria-expanded={keypadDialogOpen}
           aria-controls={keypadDialogOpen ? "pane-keypad-dialog" : undefined}
-          sx={{ minWidth: 0, px: 0.75, whiteSpace: "nowrap" }}
+          sx={footerButtonSx}
           fullWidth
         >
-          キーパッド
+          <KeyboardIcon fontSize="small" />
         </Button>
         <Button
           ref={inputToggleButtonRef}
@@ -102,8 +110,7 @@ export function PaneInputPanel({
           disabled={!hasDetail}
           onClick={onToggleInput}
           sx={{
-            minWidth: 0,
-            px: 0.75,
+            ...footerButtonSx,
             ...(expanded && { bgcolor: "#EDF5FF" }),
           }}
           fullWidth
@@ -147,13 +154,13 @@ export function PaneInputPanel({
                   placeholder="Enter"
                 />
                 <Box sx={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 1 }}>
-                  <Button type="submit" variant="contained" fullWidth disabled={!canSendKeys}>
+                  <Button type="submit" variant="contained" fullWidth disabled={!canSendKeys} sx={footerButtonSx}>
                     Send Key
                   </Button>
-                  <Button type="button" variant="contained" color="error" fullWidth disabled={!canSendKeys} onClick={onClearDraft}>
+                  <Button type="button" variant="contained" color="error" fullWidth disabled={!canSendKeys} onClick={onClearDraft} sx={footerButtonSx}>
                     Clear
                   </Button>
-                  <Button type="button" variant="outlined" fullWidth disabled={!canSendKeys} onClick={onSendEscape}>
+                  <Button type="button" variant="outlined" fullWidth disabled={!canSendKeys} onClick={onSendEscape} sx={footerButtonSx}>
                     ESC
                   </Button>
                 </Box>

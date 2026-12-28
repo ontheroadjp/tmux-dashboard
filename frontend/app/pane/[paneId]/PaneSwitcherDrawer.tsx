@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState, type ReactNode } from "react";
+import Link from "next/link";
 import {
   Alert,
   Box,
@@ -24,6 +25,7 @@ import {
 } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
 import CloseIcon from "@mui/icons-material/Close";
+import HomeIcon from "@mui/icons-material/Home";
 import PushPinIcon from "@mui/icons-material/PushPin";
 import PushPinOutlinedIcon from "@mui/icons-material/PushPinOutlined";
 import { DASHBOARD_SESSION_NAME } from "../../../lib/api";
@@ -333,6 +335,14 @@ export function PaneSwitcherDrawer({
       }}
     >
       <Box sx={{ overflowY: "auto", flex: 1 }}>
+        <Box sx={{ px: 2, py: 1 }}>
+          <Button component={Link} href="/" fullWidth startIcon={<HomeIcon />} sx={{ justifyContent: "flex-start" }}>
+            トップページ
+          </Button>
+        </Box>
+
+        <Divider />
+
         <Box sx={{ px: 2, py: 1.5 }}>
           <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 1.25 }}>
             <Box sx={{ minWidth: 0 }}>

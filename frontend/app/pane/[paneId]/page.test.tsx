@@ -176,9 +176,36 @@ describe("PanePage", () => {
     scrollToMock.mockClear();
     await user.click(screen.getByRole("button", { name: "Jump to latest output" }));
     expect(scrollToMock).toHaveBeenCalledWith({ top: 0 });
+    expect(screen.queryByRole("button", { name: "Back to dashboard" })).not.toBeInTheDocument();
+  });
 
-    await user.click(screen.getByRole("button", { name: "Back to dashboard" }));
-    expect(pushMock).toHaveBeenCalledWith("/");
+  it.each([
+    { state: "loaded", loadDetail: async () => createPaneDetail(), visible: "plain output line" },
+    {
+      state: "unavailable",
+      loadDetail: async () => {
+        throw new Error("pane not found");
+      },
+      visible: "pane not found",
+    },
+  ])("puts a link to the top page first in the sidebar when the pane is $state", async ({ loadDetail, visible }) => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "fetchSession").mockResolvedValue({ authenticated: true, user: "alice" });
+    vi.spyOn(api, "fetchSessionWindows").mockResolvedValue(sampleSessionWindows);
+    vi.spyOn(api, "fetchPaneDetail").mockImplementation(loadDetail);
+
+    renderPanePage();
+    await screen.findByText(visible);
+    await user.click(screen.getByRole("button", { name: "Open window and pane switcher" }));
+
+    const topPageLink = await screen.findByRole("link", { name: "トップページ" });
+    expect(topPageLink).toHaveAttribute("href", "/");
+    for (const following of [
+      screen.getByText(api.DASHBOARD_SESSION_NAME),
+      screen.getByRole("button", { name: "Close sidebar" }),
+    ]) {
+      expect(topPageLink.compareDocumentPosition(following)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    }
   });
 
   it.each([
@@ -313,17 +340,15 @@ describe("PanePage", () => {
     );
 
     renderPanePage();
-    const paneControls = await screen.findByRole("group", { name: "Pane controls" });
+    const footer = await screen.findByRole("contentinfo");
     await waitFor(() => {
       expect(fetchPaneDetailSpy).toHaveBeenCalledTimes(1);
     });
 
-    expect(within(paneControls).getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual([
-      "Back to dashboard",
-      "Jump to latest output",
-    ]);
+    expect(screen.getByRole("button", { name: "Jump to latest output" })).toBeDisabled();
+    expect(within(footer).queryByText("コマンド")).not.toBeInTheDocument();
+    expect(within(footer).queryByText("キーパッド")).not.toBeInTheDocument();
 
-    const footer = screen.getByRole("contentinfo");
     const showInputBeforeDetail = within(footer).getByRole("button", { name: "Show input" });
     expect(showInputBeforeDetail).toBeDisabled();
     expect(showInputBeforeDetail).not.toHaveAttribute("aria-controls");
