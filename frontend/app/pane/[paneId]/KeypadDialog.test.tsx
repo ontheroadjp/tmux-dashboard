@@ -20,7 +20,9 @@ describe("KeypadDialog", () => {
     render(
       <KeypadDialog
         open
-        canSendKeys
+        sendKeysAllowed
+        busy={false}
+        followUpVisible={false}
         onClose={vi.fn()}
         onPressItem={onPressItem}
       />
@@ -65,7 +67,9 @@ describe("KeypadDialog", () => {
     render(
       <KeypadDialog
         open
-        canSendKeys
+        sendKeysAllowed
+        busy={false}
+        followUpVisible={false}
         onClose={vi.fn()}
         onPressItem={onPressItem}
       />
@@ -132,7 +136,9 @@ describe("KeypadDialog", () => {
     render(
       <KeypadDialog
         open
-        canSendKeys
+        sendKeysAllowed
+        busy={false}
+        followUpVisible={false}
         onClose={vi.fn()}
         onPressItem={vi.fn()}
       />
@@ -148,7 +154,7 @@ describe("KeypadDialog", () => {
     expect(screen.queryByRole("tab", { name: "基本" })).not.toBeInTheDocument();
   });
 
-  it("disables keys that send to tmux when canSendKeys is false while keeping non-quick text and edit enabled", async () => {
+  it("disables keys that send to tmux when sendKeysAllowed is false while keeping non-quick text and edit enabled", async () => {
     const user = userEvent.setup();
     const onPressItem = vi.fn();
 
@@ -170,7 +176,9 @@ describe("KeypadDialog", () => {
     render(
       <KeypadDialog
         open
-        canSendKeys={false}
+        sendKeysAllowed={false}
+        busy={false}
+        followUpVisible={false}
         onClose={vi.fn()}
         onPressItem={onPressItem}
       />
@@ -187,6 +195,43 @@ describe("KeypadDialog", () => {
     );
   });
 
+  it.each([
+    { label: "busy", busy: true, followUpVisible: false },
+    { label: "followUpVisible", busy: false, followUpVisible: true },
+  ])("disables all keypad keys including non-quick text while $label is true, keeping edit and close enabled", ({ busy, followUpVisible }) => {
+    window.localStorage.setItem(
+      KEYPAD_PRESETS_STORAGE_KEY,
+      JSON.stringify([
+        {
+          id: "l1",
+          label: "テスト",
+          items: [
+            { id: "k1", kind: "key", label: "↑", tmuxKey: "Up", quick: false },
+            { id: "k2", kind: "text", label: "OK", text: "OK", quick: true },
+            { id: "k3", kind: "text", label: "draft", text: "draft", quick: false },
+          ],
+        },
+      ])
+    );
+
+    render(
+      <KeypadDialog
+        open
+        sendKeysAllowed
+        busy={busy}
+        followUpVisible={followUpVisible}
+        onClose={vi.fn()}
+        onPressItem={vi.fn()}
+      />
+    );
+
+    expect(screen.getByRole("button", { name: "↑" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "OK" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "draft" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "編集" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "キーパッドを閉じる" })).toBeEnabled();
+  });
+
   it("shows a Japanese warning alert when saving to localStorage fails", async () => {
     const user = userEvent.setup();
     vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
@@ -196,7 +241,9 @@ describe("KeypadDialog", () => {
     render(
       <KeypadDialog
         open
-        canSendKeys
+        sendKeysAllowed
+        busy={false}
+        followUpVisible={false}
         onClose={vi.fn()}
         onPressItem={vi.fn()}
       />
@@ -217,7 +264,9 @@ describe("KeypadDialog", () => {
     render(
       <KeypadDialog
         open
-        canSendKeys
+        sendKeysAllowed
+        busy={false}
+        followUpVisible={false}
         onClose={vi.fn()}
         onPressItem={vi.fn()}
       />

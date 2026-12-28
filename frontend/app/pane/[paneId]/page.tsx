@@ -106,11 +106,13 @@ export default function PanePage() {
   const draftRevisionRef = useRef(0);
   const outputRef = useRef<HTMLDivElement | null>(null);
   const inputToggleButtonRef = useRef<HTMLButtonElement | null>(null);
+  const focusInputToggleAfterKeypadCloseRef = useRef(false);
 
   const clearPendingInput = useCallback(() => {
     setPendingInput(null);
     setDirectoryDialogOpen(false);
     setKeypadDialogOpen(false);
+    focusInputToggleAfterKeypadCloseRef.current = false;
   }, []);
 
   const handleCloseDirectoryDialog = useCallback(() => {
@@ -149,7 +151,8 @@ export default function PanePage() {
     && (pendingInput.kind === "quick" || outputLoad >= pendingInput.afterLoad);
 
   const lineBreaks = { softWraps: detail?.output_soft_wraps, fullLines: detail?.output_full_lines };
-  const canSendKeys = allowed.has("send_keys") && !busy;
+  const sendKeysAllowed = allowed.has("send_keys");
+  const canSendKeys = sendKeysAllowed && !busy;
   const canCreatePane = allowed.has("create_dashboard_pane") && !busy;
   const canOpenCdPicker = Boolean(detail)
     && allowed.has("send_keys")
@@ -270,7 +273,10 @@ export default function PanePage() {
   }
 
   async function handleKeypadItemPress(item: KeypadItem) {
+    if (busy || showFollowUp) return;
+
     if (item.kind === "text" && !item.quick) {
+      focusInputToggleAfterKeypadCloseRef.current = false;
       setKeypadDialogOpen(false);
       draftRevisionRef.current += 1;
       setKeys((prev) => prev + item.text);
@@ -278,7 +284,7 @@ export default function PanePage() {
       return;
     }
 
-    if (!actionPaneId || detail?.pane.id !== actionPaneId) return;
+    if (!sendKeysAllowed || !actionPaneId || detail?.pane.id !== actionPaneId) return;
 
     const selection = selectedPaneRef.current;
     const payloadKeys = item.kind === "text" ? ["-l", item.text] : [item.tmuxKey];
@@ -292,14 +298,25 @@ export default function PanePage() {
     }
 
     if (item.kind === "text") {
+      focusInputToggleAfterKeypadCloseRef.current = true;
       setKeypadDialogOpen(false);
       showSentInput({ kind: "quick", paneId: actionPaneId });
       return;
     }
 
     if (item.quick) {
+      focusInputToggleAfterKeypadCloseRef.current = true;
       setKeypadDialogOpen(false);
       showSentInput(null);
+    }
+  }
+
+  function handleKeypadDialogExited() {
+    // Return focus to the input toggle button after the dialog's FocusTrap unmounts so
+    // focus is not dropped when the keypad trigger button becomes disabled (#140).
+    if (focusInputToggleAfterKeypadCloseRef.current || showFollowUp) {
+      focusInputToggleAfterKeypadCloseRef.current = false;
+      inputToggleButtonRef.current?.focus();
     }
   }
 
@@ -600,6 +617,7 @@ export default function PanePage() {
         expanded={inputExpanded}
         commandDialogOpen={commandDialogOpen}
         keypadDialogOpen={keypadDialogOpen}
+        keypadDisabled={showFollowUp}
         keys={keys}
         canSendKeys={canSendKeys}
         inputToggleButtonRef={inputToggleButtonRef}
@@ -645,8 +663,12 @@ export default function PanePage() {
 
       <KeypadDialog
         open={keypadDialogOpen}
-        canSendKeys={canSendKeys}
+        sendKeysAllowed={sendKeysAllowed}
+        busy={busy}
+        followUpVisible={showFollowUp}
+        disableRestoreFocus={focusInputToggleAfterKeypadCloseRef.current}
         onClose={() => setKeypadDialogOpen(false)}
+        onExited={handleKeypadDialogExited}
         onPressItem={(item) => void handleKeypadItemPress(item)}
       />
 

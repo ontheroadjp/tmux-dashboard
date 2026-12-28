@@ -11,6 +11,7 @@ type PaneInputPanelProps = {
   expanded: boolean;
   commandDialogOpen: boolean;
   keypadDialogOpen: boolean;
+  keypadDisabled: boolean;
   keys: string;
   canSendKeys: boolean;
   inputToggleButtonRef: RefObject<HTMLButtonElement | null>;
@@ -29,6 +30,7 @@ export function PaneInputPanel({
   expanded,
   commandDialogOpen,
   keypadDialogOpen,
+  keypadDisabled,
   keys,
   canSendKeys,
   inputToggleButtonRef,
@@ -80,7 +82,7 @@ export function PaneInputPanel({
           variant="outlined"
           size="small"
           startIcon={<KeyboardIcon fontSize="small" />}
-          disabled={!hasDetail}
+          disabled={!hasDetail || keypadDisabled}
           onClick={onOpenKeypadDialog}
           aria-haspopup="dialog"
           aria-expanded={keypadDialogOpen}

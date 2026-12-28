@@ -340,10 +340,31 @@ describe("PanePage", () => {
     expect(showInputAfterDetail).toHaveAttribute("aria-controls", "pane-input");
   });
 
-  it("disables send_keys actions when allowed_actions excludes send_keys", async () => {
+  it("disables send_keys actions when allowed_actions excludes send_keys while keeping non-quick keypad text usable", async () => {
     const user = userEvent.setup();
+    window.localStorage.setItem(
+      KEYPAD_PRESETS_STORAGE_KEY,
+      JSON.stringify([
+        {
+          id: "basic",
+          label: "基本",
+          items: [
+            { id: "basic-up", kind: "key", label: "↑", tmuxKey: "Up", quick: false },
+            { id: "basic-down", kind: "key", label: "↓", tmuxKey: "Down", quick: false },
+            { id: "basic-enter", kind: "key", label: "Enter", tmuxKey: "Enter", quick: true },
+            { id: "basic-1", kind: "text", label: "1", text: "1", quick: true },
+            { id: "basic-2", kind: "text", label: "2", text: "2", quick: true },
+            { id: "basic-3", kind: "text", label: "3", text: "3", quick: true },
+            { id: "basic-ok", kind: "text", label: "OK", text: "OK", quick: true },
+            { id: "basic-yes", kind: "text", label: "Yes", text: "Yes", quick: true },
+            { id: "basic-draft", kind: "text", label: "memo", text: "memo", quick: false },
+          ],
+        },
+      ])
+    );
     vi.spyOn(api, "fetchSession").mockResolvedValue({ authenticated: true, user: "alice" });
     const fetchSnapshotSpy = vi.spyOn(api, "fetchSnapshot");
+    const postActionSpy = vi.spyOn(api, "postAction");
     vi.spyOn(api, "fetchPaneDetail").mockResolvedValue(createPaneDetail({ allowed_actions: [] }));
 
     renderPanePage();
@@ -358,12 +379,14 @@ describe("PanePage", () => {
     for (const label of ["1", "2", "3", "OK", "Yes"]) {
       expect(within(keypadDialog).getByRole("button", { name: label })).toBeDisabled();
     }
-    await user.click(within(keypadDialog).getByRole("button", { name: "キーパッドを閉じる" }));
+    expect(within(keypadDialog).getByRole("button", { name: "memo" })).toBeEnabled();
+    await user.click(within(keypadDialog).getByRole("button", { name: "memo" }));
     await waitFor(() => {
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     });
 
-    await user.click(screen.getByRole("button", { name: "Show input" }));
+    expect(postActionSpy).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("keys")).toHaveValue("memo");
     expect(screen.getByRole("button", { name: "Send Key" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "ESC" })).toBeDisabled();
   });
@@ -754,6 +777,132 @@ describe("PanePage", () => {
     });
 
     expect(await screen.findByText("unauthorized")).toBeInTheDocument();
+  });
+
+  it("disables all keypad keys including non-quick text while sending and re-enables for repeated non-quick arrows", async () => {
+    const user = userEvent.setup();
+    window.localStorage.setItem(
+      KEYPAD_PRESETS_STORAGE_KEY,
+      JSON.stringify([
+        {
+          id: "busy-test",
+          label: "送信中テスト",
+          items: [
+            { id: "k-up", kind: "key", label: "↑", tmuxKey: "Up", quick: false },
+            { id: "k-1", kind: "text", label: "1", text: "1", quick: true },
+            { id: "k-draft", kind: "text", label: "abc", text: "abc", quick: false },
+          ],
+        },
+      ])
+    );
+    vi.spyOn(api, "fetchSession").mockResolvedValue({ authenticated: true, user: "alice" });
+    vi.spyOn(api, "fetchPaneDetail").mockResolvedValue(createPaneDetail());
+
+    let resolveFirst: ((value: { ok: boolean }) => void) | undefined;
+    const postActionSpy = vi
+      .spyOn(api, "postAction")
+      .mockImplementationOnce(
+        () =>
+          new Promise<{ ok: boolean }>((resolve) => {
+            resolveFirst = resolve;
+          })
+      )
+      .mockResolvedValueOnce({ ok: true });
+
+    renderPanePage();
+    await screen.findByText("plain output line");
+
+    await user.click(screen.getByRole("button", { name: "キーパッド" }));
+    await user.click(screen.getByRole("button", { name: "↑" }));
+    await waitFor(() => {
+      expect(resolveFirst).toBeDefined();
+    });
+
+    // While sending, all keys (including non-quick text) are disabled; edit and close remain enabled
+    expect(screen.getByRole("button", { name: "↑" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "1" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "abc" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "編集" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "キーパッドを閉じる" })).toBeEnabled();
+
+    await act(async () => {
+      resolveFirst?.({ ok: true });
+    });
+
+    // After send completes, all keys re-enable and non-quick Up can be pressed again immediately
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "↑" })).toBeEnabled();
+    });
+    expect(screen.getByRole("button", { name: "1" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "abc" })).toBeEnabled();
+
+    await user.click(screen.getByRole("button", { name: "↑" }));
+    expect(postActionSpy).toHaveBeenCalledTimes(2);
+    expect(postActionSpy).toHaveBeenNthCalledWith(1, "send_keys", { target_pane: "%1", keys: ["Up"] });
+    expect(postActionSpy).toHaveBeenNthCalledWith(2, "send_keys", { target_pane: "%1", keys: ["Up"] });
+  });
+
+  it("disables the Keypad button while Send Enter / Close or Send Enter / Cancel follow-up is shown and restores focus to input toggle", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "fetchSession").mockResolvedValue({ authenticated: true, user: "alice" });
+    vi.spyOn(api, "fetchPaneDetail").mockResolvedValue(createPaneDetail());
+    const postActionSpy = vi.spyOn(api, "postAction").mockResolvedValue({ ok: true });
+
+    renderPanePage();
+    await screen.findByText("plain output line");
+
+    // 1. Send "1" from keypad -> follow-up Send Enter / Close disables Keypad button and focuses Show input
+    await user.click(screen.getByRole("button", { name: "キーパッド" }));
+    await user.click(screen.getByRole("button", { name: "1" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+
+    expect(screen.getByRole("button", { name: "Send Enter" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Close" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "キーパッド" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "コマンド" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Show input" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Show input" })).toHaveFocus();
+
+    // Send Enter sends Enter once and re-enables Keypad button
+    await user.click(screen.getByRole("button", { name: "Send Enter" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("button", { name: "Send Enter" })).not.toBeInTheDocument();
+    });
+    expect(screen.getByRole("button", { name: "キーパッド" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Show input" })).toHaveFocus();
+    expect(postActionSpy).toHaveBeenCalledTimes(2);
+    expect(postActionSpy).toHaveBeenNthCalledWith(2, "send_keys", { target_pane: "%1", keys: ["Enter"] });
+
+    // 2. Send "1" again -> Close dismisses follow-up without sending Enter and re-enables Keypad button
+    await user.click(screen.getByRole("button", { name: "キーパッド" }));
+    await user.click(screen.getByRole("button", { name: "1" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+    expect(screen.getByRole("button", { name: "キーパッド" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Show input" })).toHaveFocus();
+
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("button", { name: "Send Enter" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "キーパッド" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Show input" })).toHaveFocus();
+    expect(postActionSpy).toHaveBeenCalledTimes(3);
+
+    // 3. Send from input form -> Send Enter / Cancel follow-up also disables Keypad button until dismissed
+    await user.click(screen.getByRole("button", { name: "Show input" }));
+    await user.type(screen.getByLabelText("keys"), "pwd");
+    await user.click(screen.getByRole("button", { name: "Send Key" }));
+    expect(await screen.findByRole("button", { name: "Send Enter" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "キーパッド" })).toBeDisabled();
+
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("button", { name: "Cancel" })).not.toBeInTheDocument();
+    });
+    expect(screen.getByRole("button", { name: "キーパッド" })).toBeEnabled();
   });
 
   it("loads session windows on demand and switches windows and panes via PaneSwitcherDrawer", async () => {

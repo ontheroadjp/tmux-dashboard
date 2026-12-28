@@ -54,8 +54,12 @@ import {
 
 type KeypadDialogProps = {
   open: boolean;
-  canSendKeys: boolean;
+  sendKeysAllowed: boolean;
+  busy: boolean;
+  followUpVisible: boolean;
+  disableRestoreFocus?: boolean;
   onClose: () => void;
+  onExited?: () => void;
   onPressItem: (item: KeypadItem) => void;
 };
 
@@ -130,8 +134,12 @@ function describeDraftAction(draft: KeypadItemDraft): string {
 
 export function KeypadDialog({
   open,
-  canSendKeys,
+  sendKeysAllowed,
+  busy,
+  followUpVisible,
+  disableRestoreFocus = false,
   onClose,
+  onExited,
   onPressItem,
 }: KeypadDialogProps) {
   const [layouts, setLayouts] = useState<KeypadLayout[]>(() => createDefaultKeypadLayouts());
@@ -289,21 +297,28 @@ export function KeypadDialog({
   }
 
   function handleKeyPress(item: KeypadItem) {
-    // Guard against sending keys while editing even if invoked programmatically (#140).
-    if (isEditing) return;
+    // Guard against sending keys while editing or while keypad actions are locked (#140).
+    if (isEditing || busy || followUpVisible) return;
+    if ((item.kind === "key" || item.quick) && !sendKeysAllowed) return;
     onPressItem(item);
   }
+
+  const allKeysDisabled = busy || followUpVisible;
 
   return (
     <Dialog
       open={open}
       onClose={handleClose}
+      disableRestoreFocus={disableRestoreFocus || followUpVisible}
       fullWidth
       maxWidth="xs"
       aria-labelledby="pane-keypad-dialog-title"
       slotProps={{
         paper: {
           id: "pane-keypad-dialog",
+        },
+        transition: {
+          onExited,
         },
       }}
     >
@@ -723,6 +738,7 @@ export function KeypadDialog({
             <Box sx={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 1 }}>
               {activeLayout.items.map((item) => {
                 const sendsToTmux = item.kind === "key" || item.quick;
+                const keyDisabled = allKeysDisabled || (sendsToTmux && !sendKeysAllowed);
                 const iconOnly = isIconKeyItem(item);
                 return (
                   <Button
@@ -732,7 +748,7 @@ export function KeypadDialog({
                     size="medium"
                     aria-label={iconOnly ? item.label : undefined}
                     data-quick={item.quick ? "true" : "false"}
-                    disabled={sendsToTmux && !canSendKeys}
+                    disabled={keyDisabled}
                     onClick={() => handleKeyPress(item)}
                     sx={{
                       minWidth: 0,
