@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as api from "../../../lib/api";
 import { DashboardThemeProvider } from "../../_components/DashboardThemeProvider";
 import { PINNED_PANES_STORAGE_KEY, type PinnedPane } from "../../../lib/pinned-panes";
+import { KEYPAD_PRESETS_STORAGE_KEY } from "../../../lib/keypad-presets";
 import PanePage from "./page";
 
 const pushMock = vi.fn();
@@ -301,24 +302,91 @@ describe("PanePage", () => {
     expect(await screen.findByText("(empty)")).toBeInTheDocument();
   });
 
-  it("disables send_keys actions when allowed_actions excludes send_keys", async () => {
+  it("renders the 3-button bottom bar without the floating right input button and disables input toggle before detail loads", async () => {
+    vi.spyOn(api, "fetchSession").mockResolvedValue({ authenticated: true, user: "alice" });
+    let resolveDetail: ((value: api.PaneDetail) => void) | undefined;
+    const fetchPaneDetailSpy = vi.spyOn(api, "fetchPaneDetail").mockImplementation(
+      () =>
+        new Promise<api.PaneDetail>((resolve) => {
+          resolveDetail = resolve;
+        })
+    );
+
+    renderPanePage();
+    const paneControls = await screen.findByRole("group", { name: "Pane controls" });
+    await waitFor(() => {
+      expect(fetchPaneDetailSpy).toHaveBeenCalledTimes(1);
+    });
+
+    expect(within(paneControls).getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual([
+      "Back to dashboard",
+      "Jump to latest output",
+    ]);
+
+    const footer = screen.getByRole("contentinfo");
+    const showInputBeforeDetail = within(footer).getByRole("button", { name: "Show input" });
+    expect(showInputBeforeDetail).toBeDisabled();
+    expect(showInputBeforeDetail).not.toHaveAttribute("aria-controls");
+    expect(within(footer).getByRole("button", { name: "コマンド" })).toBeDisabled();
+    expect(within(footer).getByRole("button", { name: "キーパッド" })).toBeDisabled();
+
+    resolveDetail?.(createPaneDetail());
+    await screen.findByText("plain output line");
+
+    expect(within(footer).getByRole("button", { name: "コマンド" })).toBeEnabled();
+    expect(within(footer).getByRole("button", { name: "キーパッド" })).toBeEnabled();
+    const showInputAfterDetail = within(footer).getByRole("button", { name: "Show input" });
+    expect(showInputAfterDetail).toBeEnabled();
+    expect(showInputAfterDetail).toHaveAttribute("aria-controls", "pane-input");
+  });
+
+  it("disables send_keys actions when allowed_actions excludes send_keys while keeping non-quick keypad text usable", async () => {
     const user = userEvent.setup();
+    window.localStorage.setItem(
+      KEYPAD_PRESETS_STORAGE_KEY,
+      JSON.stringify([
+        {
+          id: "basic",
+          label: "基本",
+          items: [
+            { id: "basic-up", kind: "key", label: "↑", tmuxKey: "Up", quick: false },
+            { id: "basic-down", kind: "key", label: "↓", tmuxKey: "Down", quick: false },
+            { id: "basic-enter", kind: "key", label: "Enter", tmuxKey: "Enter", quick: true },
+            { id: "basic-1", kind: "text", label: "1", text: "1", quick: true },
+            { id: "basic-2", kind: "text", label: "2", text: "2", quick: true },
+            { id: "basic-3", kind: "text", label: "3", text: "3", quick: true },
+            { id: "basic-ok", kind: "text", label: "OK", text: "OK", quick: true },
+            { id: "basic-yes", kind: "text", label: "Yes", text: "Yes", quick: true },
+            { id: "basic-draft", kind: "text", label: "memo", text: "memo", quick: false },
+          ],
+        },
+      ])
+    );
     vi.spyOn(api, "fetchSession").mockResolvedValue({ authenticated: true, user: "alice" });
     const fetchSnapshotSpy = vi.spyOn(api, "fetchSnapshot");
+    const postActionSpy = vi.spyOn(api, "postAction");
     vi.spyOn(api, "fetchPaneDetail").mockResolvedValue(createPaneDetail({ allowed_actions: [] }));
 
     renderPanePage();
     await screen.findByText("plain output line");
     expect(fetchSnapshotSpy).not.toHaveBeenCalled();
 
-    expect(screen.getByRole("button", { name: "Up" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Down" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Enter" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "キーパッド" }));
+    const keypadDialog = screen.getByRole("dialog");
+    expect(within(keypadDialog).getByRole("button", { name: "↑" })).toBeDisabled();
+    expect(within(keypadDialog).getByRole("button", { name: "↓" })).toBeDisabled();
+    expect(within(keypadDialog).getByRole("button", { name: "Enter" })).toBeDisabled();
     for (const label of ["1", "2", "3", "OK", "Yes"]) {
-      expect(screen.getByRole("button", { name: label })).toBeDisabled();
+      expect(within(keypadDialog).getByRole("button", { name: label })).toBeDisabled();
     }
+    expect(within(keypadDialog).getByRole("button", { name: "memo" })).toBeEnabled();
+    await user.click(within(keypadDialog).getByRole("button", { name: "memo" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
 
-    await user.click(screen.getByRole("button", { name: "Show input" }));
+    expect(postActionSpy).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("keys")).toHaveValue("memo");
     expect(screen.getByRole("button", { name: "Send Key" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "ESC" })).toBeDisabled();
   });
@@ -395,7 +463,7 @@ describe("PanePage", () => {
     });
   });
 
-  it("supports quick send follow-up (Send Enter / Close) and CommandDialog insertion", async () => {
+  it("supports quick send follow-up (Send Enter / Close) via KeypadDialog and CommandDialog insertion", async () => {
     const user = userEvent.setup();
     vi.spyOn(api, "fetchSession").mockResolvedValue({ authenticated: true, user: "alice" });
     vi.spyOn(api, "fetchPaneDetail").mockResolvedValue(createPaneDetail());
@@ -413,12 +481,17 @@ describe("PanePage", () => {
     expect(await screen.findByRole("button", { name: "Hide input" })).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByLabelText("keys")).toHaveValue("pwd");
 
-    // Quick send "OK" -> shows Send Enter and Close
+    // Quick send "OK" via KeypadDialog -> closes keypad & input, shows Send Enter and Close
+    await user.click(screen.getByRole("button", { name: "キーパッド" }));
     await user.click(screen.getByRole("button", { name: "OK" }));
     expect(postActionSpy).toHaveBeenCalledWith("send_keys", {
       target_pane: "%1",
       keys: ["-l", "OK"],
     });
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+    expect(screen.getByRole("button", { name: "Show input" })).toHaveAttribute("aria-expanded", "false");
     expect(await screen.findByRole("button", { name: "Send Enter" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Close" })).toBeInTheDocument();
 
@@ -432,7 +505,7 @@ describe("PanePage", () => {
     expect(screen.getByLabelText("keys")).toHaveValue("pwd");
   });
 
-  it("sends text quick-send buttons while the input is collapsed and keeps the input form inert", async () => {
+  it("sends text quick-send buttons from KeypadDialog while the input is collapsed and keeps the input form inert", async () => {
     const user = userEvent.setup();
     vi.spyOn(api, "fetchSession").mockResolvedValue({ authenticated: true, user: "alice" });
     vi.spyOn(api, "fetchPaneDetail").mockResolvedValue(createPaneDetail());
@@ -446,13 +519,14 @@ describe("PanePage", () => {
     expect(screen.getByRole("button", { name: "Send Key" }).closest("[inert]")).not.toBeNull();
 
     for (const label of ["1", "2", "3", "OK", "Yes"]) {
-      const button = screen.getByRole("button", { name: label });
-      expect(button.closest("[inert]")).toBeNull();
-
-      await user.click(button);
+      await user.click(screen.getByRole("button", { name: "キーパッド" }));
+      await user.click(screen.getByRole("button", { name: label }));
       expect(postActionSpy).toHaveBeenLastCalledWith("send_keys", {
         target_pane: "%1",
         keys: ["-l", label],
+      });
+      await waitFor(() => {
+        expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
       });
       expect(screen.getByRole("button", { name: "Show input" })).toHaveAttribute("aria-expanded", "false");
       await user.click(await screen.findByRole("button", { name: "Close" }));
@@ -462,7 +536,7 @@ describe("PanePage", () => {
     expect(screen.getByLabelText("keys").closest("[inert]")).toBeNull();
   });
 
-  it("supports always-visible Up, Down, and Enter quick-send buttons without toggling input or clearing draft", async () => {
+  it("keeps keypad open for non-quick Up/Down keys and closes keypad and input for quick Enter while preserving draft", async () => {
     const user = userEvent.setup();
     vi.spyOn(api, "fetchSession").mockResolvedValue({ authenticated: true, user: "alice" });
     vi.spyOn(api, "fetchPaneDetail").mockResolvedValue(createPaneDetail());
@@ -471,53 +545,373 @@ describe("PanePage", () => {
     renderPanePage();
     await screen.findByText("plain output line");
 
-    // Collapsed state: Up, Down, and Enter are immediately available
-    expect(screen.getByRole("button", { name: "Show input" })).toHaveAttribute("aria-expanded", "false");
-
-    await user.click(screen.getByRole("button", { name: "Up" }));
-    expect(postActionSpy).toHaveBeenLastCalledWith("send_keys", {
-      target_pane: "%1",
-      keys: ["Up"],
-    });
-    await user.click(screen.getByRole("button", { name: "Down" }));
-    expect(postActionSpy).toHaveBeenLastCalledWith("send_keys", {
-      target_pane: "%1",
-      keys: ["Down"],
-    });
-    await user.click(screen.getByRole("button", { name: "Enter" }));
-    expect(postActionSpy).toHaveBeenLastCalledWith("send_keys", {
-      target_pane: "%1",
-      keys: ["Enter"],
-    });
-
-    expect(screen.getByRole("button", { name: "Show input" })).toHaveAttribute("aria-expanded", "false");
-    expect(screen.queryByRole("button", { name: "Send Enter" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Close" })).not.toBeInTheDocument();
-
-    // Expanded state with draft: preserves expansion state and draft
+    // Expand input with draft text, then open KeypadDialog
     await user.click(screen.getByRole("button", { name: "Show input" }));
     await user.type(screen.getByLabelText("keys"), "draft text");
+    await user.click(screen.getByRole("button", { name: "キーパッド" }));
 
-    await user.click(screen.getByRole("button", { name: "Up" }));
+    // Up and Down (quick=false) send keys and keep keypad open for repeated taps
+    await user.click(screen.getByRole("button", { name: "↑" }));
     expect(postActionSpy).toHaveBeenLastCalledWith("send_keys", {
       target_pane: "%1",
       keys: ["Up"],
     });
-    await user.click(screen.getByRole("button", { name: "Down" }));
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "↓" }));
     expect(postActionSpy).toHaveBeenLastCalledWith("send_keys", {
       target_pane: "%1",
       keys: ["Down"],
     });
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+
+    // Enter (quick=true) sends Enter, closes keypad & input, focuses input toggle, preserves draft, and shows no follow-up
     await user.click(screen.getByRole("button", { name: "Enter" }));
     expect(postActionSpy).toHaveBeenLastCalledWith("send_keys", {
       target_pane: "%1",
       keys: ["Enter"],
     });
-
-    expect(screen.getByRole("button", { name: "Hide input" })).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByLabelText("keys")).toHaveValue("draft text");
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+    expect(screen.getByRole("button", { name: "Show input" })).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByRole("button", { name: "Show input" })).toHaveFocus();
     expect(screen.queryByRole("button", { name: "Send Enter" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Close" })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Show input" }));
+    expect(screen.getByLabelText("keys")).toHaveValue("draft text");
+  });
+
+  it("appends non-quick text keypad items to draft without sending and preserves input state on send failure", async () => {
+    const user = userEvent.setup();
+    window.localStorage.setItem(
+      KEYPAD_PRESETS_STORAGE_KEY,
+      JSON.stringify([
+        {
+          id: "custom",
+          label: "カスタム",
+          items: [
+            { id: "k-append", kind: "text", label: " -n ", text: " -n ", quick: false },
+            { id: "k-ctrl-b", kind: "key", label: "Ctrl+B", tmuxKey: "C-b", quick: true },
+          ],
+        },
+      ])
+    );
+    vi.spyOn(api, "fetchSession").mockResolvedValue({ authenticated: true, user: "alice" });
+    vi.spyOn(api, "fetchPaneDetail").mockResolvedValue(createPaneDetail());
+    const postActionSpy = vi.spyOn(api, "postAction").mockRejectedValueOnce(new Error("tmux failed"));
+
+    renderPanePage();
+    await screen.findByText("plain output line");
+
+    await user.click(screen.getByRole("button", { name: "Show input" }));
+    await user.type(screen.getByLabelText("keys"), "echo");
+
+    // Non-quick text item appends to draft and keeps input open without calling postAction
+    await user.click(screen.getByRole("button", { name: "キーパッド" }));
+    await user.click(screen.getByRole("button", { name: "-n" }));
+    expect(postActionSpy).not.toHaveBeenCalled();
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+    expect(screen.getByRole("button", { name: "Hide input" })).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByLabelText("keys")).toHaveValue("echo -n ");
+
+    // Send failure shows existing error alert and leaves input expanded and draft intact
+    await user.click(screen.getByRole("button", { name: "キーパッド" }));
+    await user.click(screen.getByRole("button", { name: "Ctrl+B" }));
+    expect(postActionSpy).toHaveBeenCalledWith("send_keys", {
+      target_pane: "%1",
+      keys: ["C-b"],
+    });
+    expect(await screen.findByRole("alert")).toHaveTextContent("tmux failed");
+    expect(screen.getByRole("button", { name: "Hide input" })).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByLabelText("keys")).toHaveValue("echo -n ");
+  });
+
+  it("ignores stale keypad send results when switching to another pane while sending", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "fetchSession").mockResolvedValue({ authenticated: true, user: "alice" });
+    vi.spyOn(api, "fetchSessionWindows").mockImplementation(async (sessionName) => {
+      if (sessionName === api.DASHBOARD_SESSION_NAME) {
+        throw new api.ApiError("not found", 404);
+      }
+      return sampleSessionWindows;
+    });
+    vi.spyOn(api, "fetchPaneDetail").mockImplementation(async (paneId) => {
+      if (paneId === "%2") {
+        return createPaneDetail({
+          pane: {
+            id: "%2",
+            index: 1,
+            active: false,
+            pid: "101",
+            current_command: "zsh",
+            current_path: "/workspace",
+            title: "shell",
+            process: {},
+          },
+          output: "pane two output",
+        });
+      }
+      return createPaneDetail();
+    });
+
+    let resolveAction: ((value: { ok: boolean }) => void) | undefined;
+    vi.spyOn(api, "postAction").mockImplementation(
+      () =>
+        new Promise<{ ok: boolean }>((resolve) => {
+          resolveAction = resolve;
+        })
+    );
+
+    renderPanePage();
+    await screen.findByText("plain output line");
+
+    await user.click(screen.getByRole("button", { name: "キーパッド" }));
+    await user.click(screen.getByRole("button", { name: "OK" }));
+    await waitFor(() => {
+      expect(resolveAction).toBeDefined();
+    });
+
+    // Close keypad, switch pane to %2 while send_keys for %1 is still pending
+    await user.click(screen.getByRole("button", { name: "キーパッドを閉じる" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+    await user.click(screen.getByRole("button", { name: "Open window and pane switcher" }));
+    await user.click(await screen.findByText("shell"));
+    await screen.findByText("pane two output");
+
+    await act(async () => {
+      resolveAction?.({ ok: true });
+    });
+
+    expect(screen.queryByRole("button", { name: "Send Enter" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Close" })).not.toBeInTheDocument();
+  });
+
+  it("does not display an error from a stale pane send failure after switching panes, but still handles unauthorized", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "fetchSession").mockResolvedValue({ authenticated: true, user: "alice" });
+    vi.spyOn(api, "fetchSessionWindows").mockImplementation(async (sessionName) => {
+      if (sessionName === api.DASHBOARD_SESSION_NAME) {
+        throw new api.ApiError("not found", 404);
+      }
+      return sampleSessionWindows;
+    });
+    vi.spyOn(api, "fetchPaneDetail").mockImplementation(async (paneId) => {
+      if (paneId === "%2") {
+        return createPaneDetail({
+          pane: {
+            id: "%2",
+            index: 1,
+            active: false,
+            pid: "101",
+            current_command: "zsh",
+            current_path: "/workspace",
+            title: "shell",
+            process: {},
+          },
+          output: "pane two output",
+        });
+      }
+      return createPaneDetail();
+    });
+
+    let rejectFirstAction: ((reason: Error) => void) | undefined;
+    let rejectSecondAction: ((reason: Error) => void) | undefined;
+    vi.spyOn(api, "postAction")
+      .mockImplementationOnce(
+        () =>
+          new Promise<never>((_, reject) => {
+            rejectFirstAction = reject;
+          })
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise<never>((_, reject) => {
+            rejectSecondAction = reject;
+          })
+      );
+
+    renderPanePage();
+    await screen.findByText("plain output line");
+
+    // Start send_keys on %1, switch to %2, then reject %1's request with a regular error
+    await user.click(screen.getByRole("button", { name: "キーパッド" }));
+    await user.click(screen.getByRole("button", { name: "OK" }));
+    await waitFor(() => {
+      expect(rejectFirstAction).toBeDefined();
+    });
+    await user.click(screen.getByRole("button", { name: "キーパッドを閉じる" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+    await user.click(screen.getByRole("button", { name: "Open window and pane switcher" }));
+    await user.click(await screen.findByText("shell"));
+    await screen.findByText("pane two output");
+
+    await act(async () => {
+      rejectFirstAction?.(new Error("old pane send failed"));
+    });
+
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+    // Unauthorized rejection after pane switch still marks session unauthorized
+    await user.click(screen.getByRole("button", { name: "キーパッド" }));
+    await user.click(screen.getByRole("button", { name: "OK" }));
+    await waitFor(() => {
+      expect(rejectSecondAction).toBeDefined();
+    });
+    await user.click(screen.getByRole("button", { name: "キーパッドを閉じる" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+    await user.click(screen.getByRole("button", { name: "Open window and pane switcher" }));
+    await user.click(await screen.findByText("page.tsx"));
+    await screen.findByText("plain output line");
+
+    await act(async () => {
+      rejectSecondAction?.(new Error("unauthorized"));
+    });
+
+    expect(await screen.findByText("unauthorized")).toBeInTheDocument();
+  });
+
+  it("disables all keypad keys including non-quick text while sending and re-enables for repeated non-quick arrows", async () => {
+    const user = userEvent.setup();
+    window.localStorage.setItem(
+      KEYPAD_PRESETS_STORAGE_KEY,
+      JSON.stringify([
+        {
+          id: "busy-test",
+          label: "送信中テスト",
+          items: [
+            { id: "k-up", kind: "key", label: "↑", tmuxKey: "Up", quick: false },
+            { id: "k-1", kind: "text", label: "1", text: "1", quick: true },
+            { id: "k-draft", kind: "text", label: "abc", text: "abc", quick: false },
+          ],
+        },
+      ])
+    );
+    vi.spyOn(api, "fetchSession").mockResolvedValue({ authenticated: true, user: "alice" });
+    vi.spyOn(api, "fetchPaneDetail").mockResolvedValue(createPaneDetail());
+
+    let resolveFirst: ((value: { ok: boolean }) => void) | undefined;
+    const postActionSpy = vi
+      .spyOn(api, "postAction")
+      .mockImplementationOnce(
+        () =>
+          new Promise<{ ok: boolean }>((resolve) => {
+            resolveFirst = resolve;
+          })
+      )
+      .mockResolvedValueOnce({ ok: true });
+
+    renderPanePage();
+    await screen.findByText("plain output line");
+
+    await user.click(screen.getByRole("button", { name: "キーパッド" }));
+    await user.click(screen.getByRole("button", { name: "↑" }));
+    await waitFor(() => {
+      expect(resolveFirst).toBeDefined();
+    });
+
+    // While sending, all keys (including non-quick text) are disabled; edit and close remain enabled
+    expect(screen.getByRole("button", { name: "↑" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "1" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "abc" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "編集" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "キーパッドを閉じる" })).toBeEnabled();
+
+    await act(async () => {
+      resolveFirst?.({ ok: true });
+    });
+
+    // After send completes, all keys re-enable and non-quick Up can be pressed again immediately
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "↑" })).toBeEnabled();
+    });
+    expect(screen.getByRole("button", { name: "1" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "abc" })).toBeEnabled();
+
+    await user.click(screen.getByRole("button", { name: "↑" }));
+    expect(postActionSpy).toHaveBeenCalledTimes(2);
+    expect(postActionSpy).toHaveBeenNthCalledWith(1, "send_keys", { target_pane: "%1", keys: ["Up"] });
+    expect(postActionSpy).toHaveBeenNthCalledWith(2, "send_keys", { target_pane: "%1", keys: ["Up"] });
+  });
+
+  it("disables the Keypad button while Send Enter / Close or Send Enter / Cancel follow-up is shown and restores focus to input toggle", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "fetchSession").mockResolvedValue({ authenticated: true, user: "alice" });
+    vi.spyOn(api, "fetchPaneDetail").mockResolvedValue(createPaneDetail());
+    const postActionSpy = vi.spyOn(api, "postAction").mockResolvedValue({ ok: true });
+
+    renderPanePage();
+    await screen.findByText("plain output line");
+
+    // 1. Send "1" from keypad -> follow-up Send Enter / Close disables Keypad button and focuses Show input
+    await user.click(screen.getByRole("button", { name: "キーパッド" }));
+    await user.click(screen.getByRole("button", { name: "1" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+
+    expect(screen.getByRole("button", { name: "Send Enter" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Close" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "キーパッド" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "コマンド" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Show input" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Show input" })).toHaveFocus();
+
+    // Send Enter sends Enter once and re-enables Keypad button
+    await user.click(screen.getByRole("button", { name: "Send Enter" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("button", { name: "Send Enter" })).not.toBeInTheDocument();
+    });
+    expect(screen.getByRole("button", { name: "キーパッド" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Show input" })).toHaveFocus();
+    expect(postActionSpy).toHaveBeenCalledTimes(2);
+    expect(postActionSpy).toHaveBeenNthCalledWith(2, "send_keys", { target_pane: "%1", keys: ["Enter"] });
+
+    // 2. Send "1" again -> Close dismisses follow-up without sending Enter and re-enables Keypad button
+    await user.click(screen.getByRole("button", { name: "キーパッド" }));
+    await user.click(screen.getByRole("button", { name: "1" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+    expect(screen.getByRole("button", { name: "キーパッド" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Show input" })).toHaveFocus();
+
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("button", { name: "Send Enter" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "キーパッド" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Show input" })).toHaveFocus();
+    expect(postActionSpy).toHaveBeenCalledTimes(3);
+
+    // 3. Send from input form -> Send Enter / Cancel follow-up also disables Keypad button until dismissed
+    await user.click(screen.getByRole("button", { name: "Show input" }));
+    await user.type(screen.getByLabelText("keys"), "pwd");
+    await user.click(screen.getByRole("button", { name: "Send Key" }));
+    expect(await screen.findByRole("button", { name: "Send Enter" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "キーパッド" })).toBeDisabled();
+
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("button", { name: "Cancel" })).not.toBeInTheDocument();
+    });
+    expect(screen.getByRole("button", { name: "キーパッド" })).toBeEnabled();
+
+    // 4. Closing KeypadDialog with the close button restores focus to the Keypad button
+    await user.click(screen.getByRole("button", { name: "キーパッド" }));
+    await user.click(screen.getByRole("button", { name: "キーパッドを閉じる" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+    expect(screen.getByRole("button", { name: "キーパッド" })).toHaveFocus();
   });
 
   it("loads session windows on demand and switches windows and panes via PaneSwitcherDrawer", async () => {

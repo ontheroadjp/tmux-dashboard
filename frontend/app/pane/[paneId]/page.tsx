@@ -13,7 +13,6 @@ import {
   Typography,
 } from "@mui/material";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
-import KeyboardIcon from "@mui/icons-material/Keyboard";
 import MenuIcon from "@mui/icons-material/Menu";
 import SelectAllIcon from "@mui/icons-material/SelectAll";
 import VerticalAlignBottomIcon from "@mui/icons-material/VerticalAlignBottom";
@@ -24,8 +23,10 @@ import { buildCdCommand, isRecognizedShell } from "../../../lib/shell";
 import { useAuthSession } from "../../../lib/useAuthSession";
 import { CommandDialog } from "./CommandDialog";
 import { DirectoryPickerDialog } from "./DirectoryPickerDialog";
+import { KeypadDialog } from "./KeypadDialog";
 import { OutputTextDialog } from "./OutputTextDialog";
-import { PaneInputPanel, type QuickSendKey } from "./PaneInputPanel";
+import { PaneInputPanel } from "./PaneInputPanel";
+import type { KeypadItem } from "../../../lib/keypad-presets";
 import {
   loadPinnedPanes,
   savePinnedPanes,
@@ -92,6 +93,7 @@ export default function PanePage() {
   const [pinnedPanes, setPinnedPanes] = useState<PinnedPane[]>([]);
   const [pinSaveFailed, setPinSaveFailed] = useState(false);
   const [commandDialogOpen, setCommandDialogOpen] = useState(false);
+  const [keypadDialogOpen, setKeypadDialogOpen] = useState(false);
   const [directoryDialogOpen, setDirectoryDialogOpen] = useState(false);
   const [outputText, setOutputText] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -103,11 +105,14 @@ export default function PanePage() {
   const [pendingInput, setPendingInput] = useState<PendingInput | null>(null);
   const draftRevisionRef = useRef(0);
   const outputRef = useRef<HTMLDivElement | null>(null);
-  const keyboardButtonRef = useRef<HTMLButtonElement | null>(null);
+  const inputToggleButtonRef = useRef<HTMLButtonElement | null>(null);
+  const focusInputToggleAfterKeypadCloseRef = useRef(false);
 
   const clearPendingInput = useCallback(() => {
     setPendingInput(null);
     setDirectoryDialogOpen(false);
+    setKeypadDialogOpen(false);
+    focusInputToggleAfterKeypadCloseRef.current = false;
   }, []);
 
   const handleCloseDirectoryDialog = useCallback(() => {
@@ -146,7 +151,8 @@ export default function PanePage() {
     && (pendingInput.kind === "quick" || outputLoad >= pendingInput.afterLoad);
 
   const lineBreaks = { softWraps: detail?.output_soft_wraps, fullLines: detail?.output_full_lines };
-  const canSendKeys = allowed.has("send_keys") && !busy;
+  const sendKeysAllowed = allowed.has("send_keys");
+  const canSendKeys = sendKeysAllowed && !busy;
   const canCreatePane = allowed.has("create_dashboard_pane") && !busy;
   const canOpenCdPicker = Boolean(detail)
     && allowed.has("send_keys")
@@ -186,10 +192,15 @@ export default function PanePage() {
       return null;
     }
 
+    const selection = selectedPaneRef.current;
+
     try {
       setBusy(true);
       setError("");
       await postAction(action, normalizedPayload);
+      if (selectedPaneRef.current !== selection) {
+        return null;
+      }
       const targetPaneId = String(normalizedPayload.target_pane ?? actionPaneId);
       return await refreshPane(targetPaneId, refreshInBackground);
     } catch (e) {
@@ -198,7 +209,9 @@ export default function PanePage() {
         markUnauthorized();
         return null;
       }
-      setError(message);
+      if (selectedPaneRef.current === selection) {
+        setError(message);
+      }
       return null;
     } finally {
       setBusy(false);
@@ -206,7 +219,7 @@ export default function PanePage() {
   }
 
   function showSentInput(input: PendingInput | null) {
-    keyboardButtonRef.current?.focus();
+    inputToggleButtonRef.current?.focus();
     setIsKeysFocused(false);
     setInputExpanded(false);
     setPendingInput(input);
@@ -241,7 +254,7 @@ export default function PanePage() {
     const selection = selectedPaneRef.current;
     if (!showFollowUp || pendingInput === null || selection.paneId !== pendingInput.paneId) return;
 
-    keyboardButtonRef.current?.focus();
+    inputToggleButtonRef.current?.focus();
     const sent = await runAction("send_keys", { target_pane: pendingInput.paneId, keys: [key] }, true);
     if (sent === null || selectedPaneRef.current !== selection) return;
 
@@ -259,20 +272,52 @@ export default function PanePage() {
     void runAction("send_keys", { target_pane: actionPaneId, keys: ["Escape"] });
   }
 
-  async function onQuickSend(text: string) {
-    if (!actionPaneId || detail?.pane.id !== actionPaneId) return;
+  async function handleKeypadItemPress(item: KeypadItem) {
+    if (busy || showFollowUp) return;
+
+    if (item.kind === "text" && !item.quick) {
+      focusInputToggleAfterKeypadCloseRef.current = false;
+      setKeypadDialogOpen(false);
+      draftRevisionRef.current += 1;
+      setKeys((prev) => prev + item.text);
+      setInputExpanded(true);
+      return;
+    }
+
+    if (!sendKeysAllowed || !actionPaneId || detail?.pane.id !== actionPaneId) return;
 
     const selection = selectedPaneRef.current;
-    const sent = await runAction("send_keys", { target_pane: actionPaneId, keys: ["-l", text] }, true);
-    if (sent === null || selectedPaneRef.current !== selection) return;
+    const payloadKeys = item.kind === "text" ? ["-l", item.text] : [item.tmuxKey];
+    const sent = await runAction("send_keys", { target_pane: actionPaneId, keys: payloadKeys }, true);
+    if (selectedPaneRef.current !== selection) return;
+    if (sent === null) {
+      // Close dialog on send failure so the page-level error alert is visible and accessible
+      // while leaving input expansion and draft unchanged (#140).
+      setKeypadDialogOpen(false);
+      return;
+    }
 
-    showSentInput({ kind: "quick", paneId: actionPaneId });
+    if (item.kind === "text") {
+      focusInputToggleAfterKeypadCloseRef.current = true;
+      setKeypadDialogOpen(false);
+      showSentInput({ kind: "quick", paneId: actionPaneId });
+      return;
+    }
+
+    if (item.quick) {
+      focusInputToggleAfterKeypadCloseRef.current = true;
+      setKeypadDialogOpen(false);
+      showSentInput(null);
+    }
   }
 
-  function onQuickSendKey(key: QuickSendKey) {
-    if (!actionPaneId || detail?.pane.id !== actionPaneId) return;
-
-    void runAction("send_keys", { target_pane: actionPaneId, keys: [key] });
+  function handleKeypadDialogExited() {
+    // Return focus to the input toggle button after the dialog's FocusTrap unmounts so
+    // focus is not dropped when the keypad trigger button becomes disabled (#140).
+    if (focusInputToggleAfterKeypadCloseRef.current || showFollowUp) {
+      focusInputToggleAfterKeypadCloseRef.current = false;
+      inputToggleButtonRef.current?.focus();
+    }
   }
 
   function handleOpenOutputText() {
@@ -517,7 +562,7 @@ export default function PanePage() {
                 variant="outlined"
                 disabled={busy}
                 onClick={() => {
-                  keyboardButtonRef.current?.focus();
+                  inputToggleButtonRef.current?.focus();
                   setPendingInput(null);
                 }}
                 sx={{ ...followUpButtonSx, bgcolor: "background.paper" }}
@@ -564,40 +609,27 @@ export default function PanePage() {
           >
             <VerticalAlignBottomIcon />
           </IconButton>
-          <IconButton
-            ref={keyboardButtonRef}
-            aria-label={inputExpanded ? "Hide input" : "Show input"}
-            aria-expanded={inputExpanded}
-            aria-controls={detail ? "pane-input" : undefined}
-            disabled={!detail}
-            onClick={toggleInput}
-            sx={{
-              ...outputButtonSx,
-              justifySelf: "end",
-              ...(inputExpanded && { bgcolor: "#EDF5FF" }),
-            }}
-          >
-            <KeyboardIcon />
-          </IconButton>
         </Box>
       </Box>
 
-      {detail ? (
-        <PaneInputPanel
-          expanded={inputExpanded}
-          commandDialogOpen={commandDialogOpen}
-          keys={keys}
-          canSendKeys={canSendKeys}
-          onOpenCommandDialog={() => setCommandDialogOpen(true)}
-          onKeysChange={updateDraft}
-          onKeysFocusChange={setIsKeysFocused}
-          onSendKeys={onSendKeys}
-          onQuickSend={onQuickSend}
-          onQuickSendKey={onQuickSendKey}
-          onClearDraft={() => updateDraft("")}
-          onSendEscape={onSendEscape}
-        />
-      ) : null}
+      <PaneInputPanel
+        hasDetail={Boolean(detail)}
+        expanded={inputExpanded}
+        commandDialogOpen={commandDialogOpen}
+        keypadDialogOpen={keypadDialogOpen}
+        keypadDisabled={showFollowUp}
+        keys={keys}
+        canSendKeys={canSendKeys}
+        inputToggleButtonRef={inputToggleButtonRef}
+        onOpenCommandDialog={() => setCommandDialogOpen(true)}
+        onOpenKeypadDialog={() => setKeypadDialogOpen(true)}
+        onToggleInput={toggleInput}
+        onKeysChange={updateDraft}
+        onKeysFocusChange={setIsKeysFocused}
+        onSendKeys={onSendKeys}
+        onClearDraft={() => updateDraft("")}
+        onSendEscape={onSendEscape}
+      />
 
       <PaneSwitcherDrawer
         open={sidebarOpen}
@@ -627,6 +659,16 @@ export default function PanePage() {
         open={commandDialogOpen}
         onClose={() => setCommandDialogOpen(false)}
         onSelectCommand={handleCommandSelect}
+      />
+
+      <KeypadDialog
+        open={keypadDialogOpen}
+        sendKeysAllowed={sendKeysAllowed}
+        busy={busy}
+        followUpVisible={showFollowUp}
+        onClose={() => setKeypadDialogOpen(false)}
+        onExited={handleKeypadDialogExited}
+        onPressItem={(item) => void handleKeypadItemPress(item)}
       />
 
       <DirectoryPickerDialog

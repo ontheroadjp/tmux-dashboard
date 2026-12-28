@@ -44,7 +44,7 @@ cd frontend && npm run build
 - health、認証必須 endpoint、login failure/rate limit、token lifecycle。根拠: `backend/tests/test_app.py`
 - proxy header を使う client IP 解決。根拠: `backend/tests/test_app.py`
 - allowed action 制御と action error response の sanitization。根拠: `backend/tests/test_app.py`
-- `send_keys` literal mode と必須 target、および全 10 action（`send_keys`、`select_pane`、`select_window`、`switch_client`、`kill_pane`、`kill_window`、`kill_session`、`new_window`、`split_window`、`create_dashboard_pane`）の実際の tmux での状態検証とモックによる上限・timeout 検証。根拠: `backend/tests/test_actions.py`
+- `send_keys` literal mode（`--` による `-` 始まり文字列保護と末尾 `;` エスケープを含む）と必須 target、および全 10 action（`send_keys`、`select_pane`、`select_window`、`switch_client`、`kill_pane`、`kill_window`、`kill_session`、`new_window`、`split_window`、`create_dashboard_pane`）の実際の tmux での状態検証とモックによる上限・timeout 検証。根拠: `backend/tests/test_actions.py`
 - command 内 secret masking、`collect_tmux_state`、`collect_session_windows`、`collect_pane_detail`（折り返し行・ANSI 出力を含む）のモックおよび実際の tmux での検証。根拠: `backend/tests/test_collectors.py`
 
 ### 実際の tmux を使う test
@@ -63,6 +63,8 @@ cd frontend && npm run build
 - 本文の URL 検出、複数行にわたる URL の連結条件、リンク先の制限。根拠: `frontend/lib/terminal-links.test.ts`
 - コマンドプリセットのパース、ストレージ入出力、タブ/コマンド操作。根拠: `frontend/lib/command-presets.test.ts`
 - `CommandDialog` のタブ切替、コマンド選択、編集モード CRUD/並べ替え/削除確認、保存失敗警告。根拠: `frontend/app/pane/[paneId]/CommandDialog.test.tsx`
+- キーパッドプリセットのキーカタログ・修飾キー合成・検証付きストレージ入出力・レイアウト/キー操作。根拠: `frontend/lib/keypad-presets.test.ts`
+- `KeypadDialog` の初期レイアウト表示、レイアウト・修飾キー・任意文字列登録、クイック切替・並べ替え・削除確認、権限無効化、保存失敗警告。根拠: `frontend/app/pane/[paneId]/KeypadDialog.test.tsx`
 
 根拠: `frontend/package.json:5-34`, `frontend/tsconfig.json:2-19`, `frontend/vitest.config.ts:1-12`
 
