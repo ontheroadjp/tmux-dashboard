@@ -29,8 +29,21 @@ MIN_DASHBOARD_SESSION_HEIGHT = 10
 MIN_DASHBOARD_SESSION_MAX_PANES = 1
 
 
+PaneColorMode = Literal["plain", "standard", "alacritty"]
+
+
+@dataclass(frozen=True)
+class DashboardSessionConfig:
+    width: int = DEFAULT_DASHBOARD_SESSION_WIDTH
+    height: int = DEFAULT_DASHBOARD_SESSION_HEIGHT
+    max_panes: int = DEFAULT_DASHBOARD_SESSION_MAX_PANES
+
+
 @dataclass(frozen=True)
 class AppConfig:
+    dashboard_session: DashboardSessionConfig
+    pane_output_color_mode: PaneColorMode
+    alacritty_config_path: Path
     allowed_actions: Set[str]
     auth_user: str
     auth_password: str
@@ -55,7 +68,7 @@ def _parse_bool(value: str, default: bool = False) -> bool:
     return raw in {"1", "true", "yes", "on"}
 
 
-def _parse_int_env(env_key: str, default: int, minimum: int) -> int:
+def _parse_int(env_key: str, default: int, minimum: int) -> int:
     raw = os.getenv(env_key, "").strip()
     if not raw:
         return default
@@ -66,31 +79,7 @@ def _parse_int_env(env_key: str, default: int, minimum: int) -> int:
     return max(parsed, minimum)
 
 
-def dashboard_session_width() -> int:
-    return _parse_int_env(
-        "DASHBOARD_SESSION_WIDTH",
-        DEFAULT_DASHBOARD_SESSION_WIDTH,
-        MIN_DASHBOARD_SESSION_WIDTH,
-    )
-
-
-def dashboard_session_height() -> int:
-    return _parse_int_env(
-        "DASHBOARD_SESSION_HEIGHT",
-        DEFAULT_DASHBOARD_SESSION_HEIGHT,
-        MIN_DASHBOARD_SESSION_HEIGHT,
-    )
-
-
-def dashboard_session_max_panes() -> int:
-    return _parse_int_env(
-        "DASHBOARD_SESSION_MAX_PANES",
-        DEFAULT_DASHBOARD_SESSION_MAX_PANES,
-        MIN_DASHBOARD_SESSION_MAX_PANES,
-    )
-
-
-def pane_output_color_mode() -> Literal["plain", "standard", "alacritty"]:
+def _load_color_mode() -> PaneColorMode:
     mode = os.getenv("DASHBOARD_PANE_OUTPUT_COLOR_MODE", "").strip().lower()
     if mode in ("plain", "standard", "alacritty"):
         return mode
@@ -98,7 +87,7 @@ def pane_output_color_mode() -> Literal["plain", "standard", "alacritty"]:
     return "standard" if legacy_color else "plain"
 
 
-def alacritty_config_path() -> Path:
+def _load_alacritty_path() -> Path:
     path = os.getenv("DASHBOARD_ALACRITTY_CONFIG", "").strip()
     if path:
         return Path(path)
@@ -151,11 +140,6 @@ def load_config() -> AppConfig:
             raise ValueError("DASHBOARD_AUTH_SECRET must be set in production")
         # Generate a strong per-process secret when env is not supplied.
         auth_secret = secrets.token_urlsafe(48)
-    ttl_raw = os.getenv("DASHBOARD_AUTH_TOKEN_TTL_SEC", "86400").strip()
-    try:
-        ttl = int(ttl_raw)
-    except ValueError:
-        ttl = 86400
 
     debug = _parse_bool(os.getenv("DASHBOARD_DEBUG", ""), default=False)
     cors_raw = os.getenv("DASHBOARD_CORS_ORIGINS", "").strip()
@@ -163,32 +147,30 @@ def load_config() -> AppConfig:
         cors_origins = {item.strip() for item in cors_raw.split(",") if item.strip()}
     else:
         cors_origins = set()
-    login_attempt_limit_raw = os.getenv("DASHBOARD_LOGIN_ATTEMPT_LIMIT", "5").strip()
-    login_window_sec_raw = os.getenv("DASHBOARD_LOGIN_WINDOW_SEC", "600").strip()
-    login_lock_sec_raw = os.getenv("DASHBOARD_LOGIN_LOCK_SEC", "900").strip()
-    try:
-        login_attempt_limit = int(login_attempt_limit_raw)
-    except ValueError:
-        login_attempt_limit = 5
-    try:
-        login_window_sec = int(login_window_sec_raw)
-    except ValueError:
-        login_window_sec = 600
-    try:
-        login_lock_sec = int(login_lock_sec_raw)
-    except ValueError:
-        login_lock_sec = 900
 
     return AppConfig(
+        pane_output_color_mode=_load_color_mode(),
+        alacritty_config_path=_load_alacritty_path(),
+        dashboard_session=DashboardSessionConfig(
+            width=_parse_int(
+                "DASHBOARD_SESSION_WIDTH", DEFAULT_DASHBOARD_SESSION_WIDTH, MIN_DASHBOARD_SESSION_WIDTH,
+            ),
+            height=_parse_int(
+                "DASHBOARD_SESSION_HEIGHT", DEFAULT_DASHBOARD_SESSION_HEIGHT, MIN_DASHBOARD_SESSION_HEIGHT,
+            ),
+            max_panes=_parse_int(
+                "DASHBOARD_SESSION_MAX_PANES", DEFAULT_DASHBOARD_SESSION_MAX_PANES, MIN_DASHBOARD_SESSION_MAX_PANES,
+            ),
+        ),
         allowed_actions=allowed,
         auth_user=auth_user,
         auth_password=auth_password,
         auth_secret=auth_secret,
-        auth_token_ttl_sec=max(ttl, 60),
+        auth_token_ttl_sec=_parse_int("DASHBOARD_AUTH_TOKEN_TTL_SEC", 86400, 60),
         auth_require_secret_in_prod=auth_require_secret_in_prod,
         debug=debug,
         cors_origins=cors_origins,
-        login_attempt_limit=max(login_attempt_limit, 1),
-        login_window_sec=max(login_window_sec, 60),
-        login_lock_sec=max(login_lock_sec, 60),
+        login_attempt_limit=_parse_int("DASHBOARD_LOGIN_ATTEMPT_LIMIT", 5, 1),
+        login_window_sec=_parse_int("DASHBOARD_LOGIN_WINDOW_SEC", 600, 60),
+        login_lock_sec=_parse_int("DASHBOARD_LOGIN_LOCK_SEC", 900, 60),
     )

@@ -5,18 +5,19 @@ import secrets
 import shutil
 import subprocess
 import unicodedata
+from pathlib import Path
 from typing import Any, Dict, Iterable, List, NamedTuple
 
 from .alacritty_palette import load_alacritty_palette
-from .config import alacritty_config_path, pane_output_color_mode
+from .config import PaneColorMode
 
 COMMAND_TIMEOUT_SEC = 5
 PS_OUTPUT_FORMAT = "pid=,ppid=,user=,etime=,command="
 SENSITIVE_PATTERNS = [
-    re.compile(r"(?i)(authorization\s*:\s*bearer)\s+([^\s]+)"),
-    re.compile(r"(?i)(password|passwd|pwd)\s*([=:])\s*([^\s]+)"),
-    re.compile(r"(?i)(token|secret|api[_-]?key)\s*([=:])\s*([^\s]+)"),
-    re.compile(r"(?i)(bearer)\s+([^\s]+)"),
+    (re.compile(r"(?i)(authorization\s*:\s*bearer)\s+([^\s]+)"), r"\1 [REDACTED]"),
+    (re.compile(r"(?i)(password|passwd|pwd)\s*([=:])\s*([^\s]+)"), r"\1\2[REDACTED]"),
+    (re.compile(r"(?i)(token|secret|api[_-]?key)\s*([=:])\s*([^\s]+)"), r"\1\2[REDACTED]"),
+    (re.compile(r"(?i)(bearer)\s+([^\s]+)"), r"\1 [REDACTED]"),
 ]
 ANSI_CSI_PATTERN = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
 # OSC sequences (e.g. OSC 8 hyperlinks) and the SO/SI charset shifts around line-drawing characters.
@@ -32,11 +33,8 @@ class PaneCapture(NamedTuple):
 
 def _mask_sensitive_text(text: str) -> str:
     masked = text
-    for pattern in SENSITIVE_PATTERNS:
-        if "authorization" in pattern.pattern.lower() or pattern.pattern.lower().startswith("(?i)(bearer)"):
-            masked = pattern.sub(r"\1 [REDACTED]", masked)
-        else:
-            masked = pattern.sub(r"\1\2[REDACTED]", masked)
+    for pattern, replacement in SENSITIVE_PATTERNS:
+        masked = pattern.sub(replacement, masked)
     return masked
 
 
@@ -536,7 +534,9 @@ def _collect_pane_detail_from_snapshot(pane_id: str) -> Dict[str, Any] | None:
     return None
 
 
-def collect_pane_detail(pane_id: str) -> Dict[str, Any] | None:
+def collect_pane_detail(
+    pane_id: str, *, color_mode: PaneColorMode = "standard", alacritty_config_path: Path | None = None,
+) -> Dict[str, Any] | None:
     pane_id = pane_id.strip()
     if not pane_id:
         return None
@@ -553,9 +553,8 @@ def collect_pane_detail(pane_id: str) -> Dict[str, Any] | None:
         "window": detail["window"],
         "pane": detail["pane"],
     }
-    color_mode = pane_output_color_mode()
-    if color_mode == "alacritty":
-        palette = load_alacritty_palette(alacritty_config_path())
+    if color_mode == "alacritty" and alacritty_config_path is not None:
+        palette = load_alacritty_palette(alacritty_config_path)
         if palette is not None:
             result["output_palette"] = palette
     use_color = color_mode != "plain"

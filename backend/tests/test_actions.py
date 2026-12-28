@@ -5,6 +5,7 @@ from typing import Callable
 import pytest
 
 from tmux_dashboard.actions import PANE_LIMIT_EXCEEDED_CODE, execute_action
+from tmux_dashboard.config import DashboardSessionConfig
 
 POLL_TIMEOUT_SEC = 5.0
 POLL_INTERVAL_SEC = 0.05
@@ -17,6 +18,28 @@ def _wait_until(predicate: Callable[[], bool], description: str) -> None:
             return
         time.sleep(POLL_INTERVAL_SEC)
     raise AssertionError(f"timed out waiting for {description}")
+
+
+@pytest.mark.parametrize("action,command,key", [
+    ("select_pane", "select-pane", "target_pane"),
+    ("select_window", "select-window", "target_window"),
+    ("switch_client", "switch-client", "target_session"),
+    ("kill_pane", "kill-pane", "target_pane"),
+    ("kill_window", "kill-window", "target_window"),
+    ("kill_session", "kill-session", "target_session"),
+])
+def test_single_target(monkeypatch: pytest.MonkeyPatch, action: str, command: str, key: str) -> None:
+    calls = []
+
+    def run(args: list[str]) -> dict[str, object]:
+        calls.append(args)
+        return {"ok": True}
+
+    monkeypatch.setattr("tmux_dashboard.actions._run_tmux", run)
+    for payload in ({}, {key: "  "}):
+        assert execute_action(action, payload) == {"ok": False, "error": f"{key} is required"}
+    assert execute_action(action, {key: " target "}) == {"ok": True}
+    assert calls == [[command, "-t", "target"]]
 
 
 def test_send_keys_literal_mode_routes_to_explicit_l_flag(monkeypatch):
@@ -52,8 +75,6 @@ def test_create_dashboard_pane_creates_session_when_missing(monkeypatch):
             return {"ok": True, "returncode": 0, "stdout": "%10", "stderr": ""}
         raise AssertionError(f"unexpected tmux args: {args}")
 
-    monkeypatch.delenv("DASHBOARD_SESSION_WIDTH", raising=False)
-    monkeypatch.delenv("DASHBOARD_SESSION_HEIGHT", raising=False)
     monkeypatch.setattr("tmux_dashboard.actions._run_tmux", fake_run_tmux)
 
     result = execute_action("create_dashboard_pane", {})
@@ -79,7 +100,7 @@ def test_create_dashboard_pane_creates_session_when_missing(monkeypatch):
     ]
 
 
-def test_create_dashboard_pane_respects_size_env_vars(monkeypatch):
+def test_create_dashboard_pane_respects_session_size(monkeypatch: pytest.MonkeyPatch) -> None:
     calls = []
     home_dir = os.path.expanduser("~")
 
@@ -91,11 +112,9 @@ def test_create_dashboard_pane_respects_size_env_vars(monkeypatch):
             return {"ok": True, "returncode": 0, "stdout": "%11", "stderr": ""}
         raise AssertionError(f"unexpected tmux args: {args}")
 
-    monkeypatch.setenv("DASHBOARD_SESSION_WIDTH", "90")
-    monkeypatch.setenv("DASHBOARD_SESSION_HEIGHT", "240")
     monkeypatch.setattr("tmux_dashboard.actions._run_tmux", fake_run_tmux)
 
-    result = execute_action("create_dashboard_pane", {})
+    result = execute_action("create_dashboard_pane", {}, session=DashboardSessionConfig(width=90, height=240))
 
     assert result == {"ok": True, "pane_id": "%11", "session": "tmux-dashboard"}
     assert calls[1] == [
@@ -131,7 +150,6 @@ def test_create_dashboard_pane_splits_and_applies_even_vertical_when_session_exi
             return {"ok": True, "returncode": 0, "stdout": "", "stderr": ""}
         raise AssertionError(f"unexpected tmux args: {args}")
 
-    monkeypatch.delenv("DASHBOARD_SESSION_MAX_PANES", raising=False)
     monkeypatch.setattr("tmux_dashboard.actions._run_tmux", fake_run_tmux)
 
     result = execute_action("create_dashboard_pane", {})
@@ -166,7 +184,6 @@ def test_create_dashboard_pane_rejects_when_pane_limit_reached(monkeypatch):
             return {"ok": True, "returncode": 0, "stdout": "%1\n%2\n%3\n%4\n%5\n%6", "stderr": ""}
         raise AssertionError(f"unexpected tmux args: {args}")
 
-    monkeypatch.delenv("DASHBOARD_SESSION_MAX_PANES", raising=False)
     monkeypatch.setattr("tmux_dashboard.actions._run_tmux", fake_run_tmux)
 
     result = execute_action("create_dashboard_pane", {})
@@ -179,7 +196,7 @@ def test_create_dashboard_pane_rejects_when_pane_limit_reached(monkeypatch):
     ]
 
 
-def test_create_dashboard_pane_respects_custom_max_panes_env_var(monkeypatch):
+def test_create_dashboard_pane_respects_custom_max_panes(monkeypatch: pytest.MonkeyPatch) -> None:
     def fake_run_tmux(args):
         if args[0] == "has-session":
             return {"ok": True, "returncode": 0, "stdout": "", "stderr": ""}
@@ -187,10 +204,9 @@ def test_create_dashboard_pane_respects_custom_max_panes_env_var(monkeypatch):
             return {"ok": True, "returncode": 0, "stdout": "%1\n%2", "stderr": ""}
         raise AssertionError(f"unexpected tmux args: {args}")
 
-    monkeypatch.setenv("DASHBOARD_SESSION_MAX_PANES", "2")
     monkeypatch.setattr("tmux_dashboard.actions._run_tmux", fake_run_tmux)
 
-    result = execute_action("create_dashboard_pane", {})
+    result = execute_action("create_dashboard_pane", {}, session=DashboardSessionConfig(max_panes=2))
 
     assert result["ok"] is False
     assert result["code"] == PANE_LIMIT_EXCEEDED_CODE
@@ -218,8 +234,7 @@ def test_create_dashboard_pane_returns_timeout_from_has_session(monkeypatch):
     assert calls == [["has-session", "-t", "=tmux-dashboard:"]]
 
 
-def test_create_dashboard_pane_adds_pane_to_existing_session_on_real_tmux(monkeypatch, isolated_tmux):
-    monkeypatch.delenv("DASHBOARD_SESSION_MAX_PANES", raising=False)
+def test_create_dashboard_pane_adds_pane_to_existing_session_on_real_tmux(isolated_tmux):
     # A similar name must stay untouched because the target is an exact match.
     assert isolated_tmux(["new-session", "-d", "-s", "tmux-dashboard-other"])["ok"] is True
 

@@ -4,27 +4,31 @@
 
 `create_app()` は config を読み、`AuthService` を生成し、collector/action/directory 関数を `register_routes()` へ注入する。test ではこの境界を差し替えられる。
 
-根拠: `backend/tmux_dashboard/app.py:1-37`, `backend/tmux_dashboard/routes.py:90-100`
+起動時に確定した `AppConfig` から、ペイン詳細取得にはカラーモードと Alacritty 設定パス、専用ペイン作成にはセッション設定を渡す。配色ファイルの内容はペイン詳細取得時に読み込む。
+
+根拠: `backend/tmux_dashboard/app.py:19-40`, `backend/tmux_dashboard/collectors.py:537-560`
 
 ### Configuration
 
 `load_config()` は `DASHBOARD_ENV_FILE` を優先し、未指定なら `DASHBOARD_ENV=prod` で `.env.prod`、それ以外で `.env.dev` を読む。既存 process env は env file より優先される。
 
-根拠: `backend/tmux_dashboard/config.py:45-63`
+根拠: `backend/tmux_dashboard/config.py:98-124`
 
 主要設定:
 
 | Key | 仕様 | 根拠 |
 |---|---|---|
-| `DASHBOARD_ALLOWED_ACTIONS` | `all` または空で全 default action、その他は comma-separated | `backend/tmux_dashboard/config.py:66-72` |
-| `DASHBOARD_AUTH_USER/PASSWORD` | 必須 | `backend/tmux_dashboard/config.py:74-78` |
-| `DASHBOARD_AUTH_SECRET` | prod では既定で必須、dev は未指定時に process 単位で生成 | `backend/tmux_dashboard/config.py:79-89` |
-| `DASHBOARD_AUTH_TOKEN_TTL_SEC` | 既定 86400、最小 60 | `backend/tmux_dashboard/config.py:90-120` |
-| `DASHBOARD_CORS_ORIGINS` | comma-separated allowlist | `backend/tmux_dashboard/config.py:161-165` |
-| `DASHBOARD_SESSION_WIDTH/HEIGHT/MAX_PANES` | 専用セッション `tmux-dashboard` の仮想サイズと最大ペイン数（既定 70 / 200 / 6） | `backend/tmux_dashboard/config.py:21-90` |
-| login limit/window/lock | 既定 5 回 / 600 秒 / 900 秒 | `backend/tmux_dashboard/config.py:166-193` |
+| `DASHBOARD_ALLOWED_ACTIONS` | `all` または空で全 default action、その他は comma-separated | `backend/tmux_dashboard/config.py:126-131` |
+| `DASHBOARD_AUTH_USER/PASSWORD` | 必須 | `backend/tmux_dashboard/config.py:132-135` |
+| `DASHBOARD_AUTH_SECRET` | prod では既定で必須、dev は未指定時に process 単位で生成 | `backend/tmux_dashboard/config.py:136-142` |
+| `DASHBOARD_AUTH_TOKEN_TTL_SEC` | 既定 86400、最小 60 | `backend/tmux_dashboard/config.py:169` |
+| `DASHBOARD_CORS_ORIGINS` | comma-separated allowlist | `backend/tmux_dashboard/config.py:145-149` |
+| `DASHBOARD_SESSION_WIDTH/HEIGHT/MAX_PANES` | 専用セッション `tmux-dashboard` の仮想サイズと最大ペイン数（既定 70 / 200 / 6） | `backend/tmux_dashboard/config.py:23-29,154-164` |
+| login limit/window/lock | 既定 5 回 / 600 秒 / 900 秒 | `backend/tmux_dashboard/config.py:173-175` |
 
 ### Authentication
+
+ログイン時はユーザー名とパスワードの両方を UTF-8 バイト列に変換して `hmac.compare_digest` で個別に照合する。根拠: `backend/tmux_dashboard/routes.py:129-139`
 
 token payload は `{"sub": user}` で、itsdangerous の timed serializer が署名と期限検証を行う。login failure と lock は client IP key の process memory に保存する。
 
@@ -51,19 +55,19 @@ token payload は `{"sub": user}` で、itsdangerous の timed serializer が署
 
 `send_keys`, `select_pane`, `select_window`, `switch_client`, `kill_pane`, `kill_window`, `kill_session`, `new_window`, `split_window`, `create_dashboard_pane`
 
-根拠: `backend/tmux_dashboard/actions.py:250-261`
+根拠: `backend/tmux_dashboard/actions.py:213-234`
 
 `create_dashboard_pane` は同一 tmux サーバー上の専用セッション `tmux-dashboard` に初期ディレクトリ `~/` で新規ペインを作成する。セッション未存在時（tmux サーバー未起動を含む）は `-x 70 -y 200`（環境変数で変更可能）で detached 作成し、既存時はウィンドウ分割後に `even-vertical` レイアウトを適用する。ウィンドウ内ペイン数が上限（既定 `6`、環境変数で変更可能）以上の場合は `code: "PANE_LIMIT_EXCEEDED"` で拒否する。
 
-根拠: `backend/tmux_dashboard/actions.py:163-247`
+根拠: `backend/tmux_dashboard/actions.py:128-210`
 
 `send_keys` の `keys=["-l", text]` は tmux literal mode として option を target より前に配置する。
 
-根拠: `backend/tmux_dashboard/actions.py:55-72`
+根拠: `backend/tmux_dashboard/actions.py:52-69`
 
 subprocess timeout は 5 秒で、timeout と一般 failure を code で区別する。
 
-根拠: `backend/tmux_dashboard/actions.py:14-48`
+根拠: `backend/tmux_dashboard/actions.py:13-45`
 
 ## Frontend Composition
 

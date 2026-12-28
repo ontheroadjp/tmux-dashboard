@@ -1,3 +1,4 @@
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -5,6 +6,63 @@ import pytest
 from tmux_dashboard.app import create_app
 from tmux_dashboard.config import load_config
 from tmux_dashboard.routes import _resolve_client_ip
+
+
+@pytest.mark.parametrize("user,password,status", [
+    ("利用者", "秘密", 200),
+    ("別人", "秘密", 401),
+    ("利用者", "違う", 401),
+    ("\ud800", "秘密", 401),
+    ("利用者", "\ud800", 401),
+])
+def test_login_unicode(monkeypatch: pytest.MonkeyPatch, user: str, password: str, status: int) -> None:
+    monkeypatch.setenv("DASHBOARD_AUTH_USER", "利用者")
+    monkeypatch.setenv("DASHBOARD_AUTH_PASSWORD", "秘密")
+    response = create_app().test_client().post("/api/auth/login", json={"user": user, "password": password})
+    assert response.status_code == status
+    if status == 401:
+        assert response.get_json() == {"ok": False, "error": "invalid credentials"}
+    else:
+        assert response.get_json()["user"] == user
+
+
+def test_app_binds_startup_settings(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    from tmux_dashboard.collectors import PaneCapture
+
+    path = tmp_path / "palette.toml"
+    monkeypatch.setenv("DASHBOARD_PANE_OUTPUT_COLOR_MODE", "alacritty")
+    monkeypatch.setenv("DASHBOARD_ALACRITTY_CONFIG", str(path))
+    monkeypatch.setenv("DASHBOARD_SESSION_WIDTH", "91")
+    monkeypatch.setenv("DASHBOARD_SESSION_HEIGHT", "241")
+    monkeypatch.setenv("DASHBOARD_SESSION_MAX_PANES", "1")
+    monkeypatch.setenv("DASHBOARD_ALLOWED_ACTIONS", "all")
+    client = create_app().test_client()
+    headers = {"Authorization": f"Bearer {_login_and_get_token(client)}"}
+    for key in ("PANE_OUTPUT_COLOR_MODE", "ALACRITTY_CONFIG", "SESSION_WIDTH", "SESSION_HEIGHT", "SESSION_MAX_PANES"):
+        monkeypatch.delenv("DASHBOARD_" + key)
+
+    path.write_text('[colors.primary]\nbackground = "#242C43"\n')
+    monkeypatch.setattr("tmux_dashboard.collectors._collect_pane_meta", lambda _: dict(session={}, window={}, pane={}))
+    monkeypatch.setattr("tmux_dashboard.collectors._capture_pane_output", lambda _, color: PaneCapture("text"))
+    response = client.get("/api/panes/42", headers=headers)
+    assert response.get_json()["output_palette"]["background"] == "#242c43"
+
+    created = []
+
+    def run(args: list[str]) -> dict[str, object]:
+        if args[0] == "has-session":
+            return {"ok": bool(created)}
+        if args[0] == "new-session":
+            created.append(args)
+        else:
+            assert args[0] == "list-panes"
+        return {"ok": True, "stdout": "%1"}
+
+    monkeypatch.setattr("tmux_dashboard.actions._run_tmux", run)
+    url = "/api/actions/create_dashboard_pane"
+    assert client.post(url, json={}, headers=headers).get_json()["pane_id"] == "%1"
+    assert created[0][4:8] == ["-x", "91", "-y", "241"]
+    assert client.post(url, json={}, headers=headers).get_json()["code"] == "PANE_LIMIT_EXCEEDED"
 
 
 def test_health_endpoint():
@@ -152,7 +210,7 @@ def test_disabled_action_returns_403(monkeypatch):
 def test_action_failure_response_is_sanitized(monkeypatch):
     monkeypatch.setattr(
         "tmux_dashboard.app.execute_action",
-        lambda action, payload: {
+        lambda action, payload, **kwargs: {
             "ok": False,
             "stdout": "internal-stdout",
             "stderr": "/srv/app/private/path",
@@ -178,7 +236,7 @@ def test_action_failure_response_is_sanitized(monkeypatch):
 def test_create_dashboard_pane_action_returns_pane_id(monkeypatch):
     monkeypatch.setattr(
         "tmux_dashboard.app.execute_action",
-        lambda action, payload: {
+        lambda action, payload, **kwargs: {
             "ok": True,
             "pane_id": "%42",
             "session": "tmux-dashboard",
@@ -197,7 +255,7 @@ def test_create_dashboard_pane_action_returns_pane_id(monkeypatch):
 def test_create_dashboard_pane_action_sanitizes_limit_exceeded_error(monkeypatch):
     monkeypatch.setattr(
         "tmux_dashboard.app.execute_action",
-        lambda action, payload: {
+        lambda action, payload, **kwargs: {
             "ok": False,
             "code": "PANE_LIMIT_EXCEEDED",
             "error": "pane limit exceeded",
@@ -226,7 +284,7 @@ def test_pane_detail_requires_auth():
 
 
 def test_pane_detail_returns_404_when_not_found(monkeypatch):
-    monkeypatch.setattr("tmux_dashboard.app.collect_pane_detail", lambda pane_id: None)
+    monkeypatch.setattr("tmux_dashboard.app.collect_pane_detail", lambda pane_id, **kwargs: None)
     app = create_app()
     client = app.test_client()
     token = _login_and_get_token(client)
@@ -240,7 +298,7 @@ def test_pane_detail_returns_detail(monkeypatch):
     monkeypatch.setenv("DASHBOARD_ALLOWED_ACTIONS", "send_keys,select_pane")
     monkeypatch.setattr(
         "tmux_dashboard.app.collect_pane_detail",
-        lambda pane_id: {
+        lambda pane_id, **kwargs: {
             "session": {"name": "s0", "attached": True},
             "window": {"id": "@1", "index": 0, "name": "w0", "active": True},
             "pane": {
@@ -307,7 +365,7 @@ def test_polling_endpoints_support_conditional_requests(
 ):
     current = {"value": initial}
     monkeypatch.setattr("tmux_dashboard.app.collect_network_state", lambda: {})
-    monkeypatch.setattr(f"tmux_dashboard.app.{collector}", lambda *_args: current["value"])
+    monkeypatch.setattr(f"tmux_dashboard.app.{collector}", lambda *_args, **kwargs: current["value"])
     client = create_app().test_client()
     headers = {"Authorization": f"Bearer {_login_and_get_token(client)}"}
 
