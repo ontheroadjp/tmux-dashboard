@@ -51,11 +51,11 @@ token payload は `{"sub": user}` で、itsdangerous の timed serializer が署
 
 `send_keys`, `select_pane`, `select_window`, `switch_client`, `kill_pane`, `kill_window`, `kill_session`, `new_window`, `split_window`, `create_dashboard_pane`
 
-根拠: `backend/tmux_dashboard/actions.py:248-259`
+根拠: `backend/tmux_dashboard/actions.py:250-261`
 
 `create_dashboard_pane` は同一 tmux サーバー上の専用セッション `tmux-dashboard` に初期ディレクトリ `~/` で新規ペインを作成する。セッション未存在時（tmux サーバー未起動を含む）は `-x 70 -y 200`（環境変数で変更可能）で detached 作成し、既存時はウィンドウ分割後に `even-vertical` レイアウトを適用する。ウィンドウ内ペイン数が上限（既定 `6`、環境変数で変更可能）以上の場合は `code: "PANE_LIMIT_EXCEEDED"` で拒否する。
 
-根拠: `backend/tmux_dashboard/actions.py:165-245`
+根拠: `backend/tmux_dashboard/actions.py:163-247`
 
 `send_keys` の `keys=["-l", text]` は tmux literal mode として option を target より前に配置する。
 

@@ -158,7 +158,7 @@ action ごとの payload:
 | `split_window` | optional `target_pane`, `direction`, `percentage`, `command` |
 | `create_dashboard_pane` | `{}`（専用セッション `tmux-dashboard` に新規ペインを作成し、`pane_id` と `session` を返却。上限超過時は 400 + `code: "PANE_LIMIT_EXCEEDED"`） |
 
-根拠: `backend/tmux_dashboard/actions.py:55-259`
+根拠: `backend/tmux_dashboard/actions.py:57-261`
 
 許可外 action は 403。tmux 実行失敗は 400 と `{ok:false,error:"action failed",code}` を返し、stdout/stderr は response に含めない。
 
