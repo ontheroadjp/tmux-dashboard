@@ -78,6 +78,10 @@ server/nginx/conf.d/tunnel.*/
 
 # Local temporary working files
 tmp/
+
+# Local demo recordings (experimental)
+/demo/
+
 # core-toolkit-for-claude (install.sh)
 .codex/commands/
 .codex/hooks/
