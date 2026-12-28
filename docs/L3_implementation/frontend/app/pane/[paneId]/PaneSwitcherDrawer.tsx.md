@@ -3,7 +3,8 @@
 ペイン詳細画面の左サイドバー（`Drawer`）として、常時表示の `tmux-dashboard` 専用セクションと、下部セクションのウィンドウ・ペイン／他セッション切り替えを提供するコンポーネント。
 
 ## 目的・役割
-- 最上部の専用セクションに `tmux-dashboard` の `Create New Pane` ボタン、作成エラー表示、および `tmux-dashboard` セッション内のペイン一覧を常時表示する。
+- 最上部に、トップページ（`/`）へのリンク（`next/link`）を表示する。
+- その下の専用セクションに `tmux-dashboard` の `Create New Pane` ボタン、作成エラー表示、および `tmux-dashboard` セッション内のペイン一覧を常時表示する。
   - ウィンドウ名がシェル名（`isRecognizedShell`）なら、ペインごとにカードの外へ `current_path` の末尾のディレクトリ名を小見出しとして表示する（`/` は `/`、空は `(no directory)`）。それ以外はウィンドウごとにウィンドウ名を小見出しとして表示する。
 - 専用セクションの直下に、ピン留めしたペインをウィンドウごとにまとめて表示する（0 件なら非表示）。グループの並びとグループ内の並びは `pinnedPanes` の順に従う。
 - 下部セクションでは、非 `tmux-dashboard` ペイン表示時は現在セッションのウィンドウ選択とペイン一覧を表示する。`tmux-dashboard` ペイン表示時は初期状態で非 `tmux-dashboard` セッションの選択可能カード一覧を表示し、カード選択後はカードを非表示にしてそのセッションのウィンドウ選択とペイン一覧を表示する（「戻る」ボタンなし）。
@@ -21,7 +22,7 @@
 - 呼び出し先: `frontend/lib/api.ts`（`DASHBOARD_SESSION_NAME`）、`frontend/lib/titleIcon.tsx`（`titleIcon`）、`frontend/lib/pinned-panes.ts`（`isPanePinned`, `PinnedPane` 型）、`frontend/lib/shell.ts`（`isRecognizedShell`）、`frontend/app/_components/TmuxPanel.tsx`（`sortSessions`）、`frontend/app/pane/[paneId]/usePanePolling.ts`（`PaneTab`, `SidebarSession`, `WindowTab` 型）
 
 ## 根拠コード
-- `frontend/app/pane/[paneId]/PaneSwitcherDrawer.tsx:1-495`
+- `frontend/app/pane/[paneId]/PaneSwitcherDrawer.tsx:1-505`
 
 ## 変更履歴（git log より自動生成）
 
