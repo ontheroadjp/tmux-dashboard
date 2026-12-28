@@ -8,6 +8,7 @@ import {
   deleteKeypadLayout,
   EMPTY_MODIFIERS,
   getKeyCatalogByCategory,
+  KEY_CATALOG,
   KEYPAD_PRESETS_STORAGE_KEY,
   loadKeypadLayouts,
   moveItemInKeypadLayout,
@@ -15,6 +16,8 @@ import {
   resolveCatalogKey,
   saveKeypadLayouts,
   toggleItemQuickInKeypadLayout,
+  type KeyModifiers,
+  type KeypadItem,
   type KeypadLayout,
 } from "./keypad-presets";
 
@@ -272,6 +275,100 @@ describe("parseKeypadLayouts, loadKeypadLayouts, and saveKeypadLayouts", () => {
     expect(loadKeypadLayouts(brokenStorage)).toEqual(defaults);
     expect(saveKeypadLayouts(defaults, null)).toBe(false);
     expect(saveKeypadLayouts(defaults, brokenStorage)).toBe(false);
+  });
+
+  it("handles a throwing window.localStorage getter on both load and save", () => {
+    const defaults = createDefaultKeypadLayouts();
+    const originalDescriptor = Object.getOwnPropertyDescriptor(window, "localStorage");
+
+    Object.defineProperty(window, "localStorage", {
+      configurable: true,
+      get() {
+        throw new DOMException("Storage access is denied", "SecurityError");
+      },
+    });
+
+    try {
+      expect(loadKeypadLayouts()).toEqual(defaults);
+      expect(saveKeypadLayouts(defaults)).toBe(false);
+    } finally {
+      if (originalDescriptor) {
+        Object.defineProperty(window, "localStorage", originalDescriptor);
+      }
+    }
+  });
+
+  it("restores every registerable catalog and modifier combination after save and load", () => {
+    const modifierCombos: KeyModifiers[] = [
+      { shift: false, ctrl: false, alt: false },
+      { shift: true, ctrl: false, alt: false },
+      { shift: false, ctrl: true, alt: false },
+      { shift: false, ctrl: false, alt: true },
+      { shift: true, ctrl: true, alt: false },
+      { shift: true, ctrl: false, alt: true },
+      { shift: false, ctrl: true, alt: true },
+      { shift: true, ctrl: true, alt: true },
+    ];
+
+    const items: KeypadItem[] = [];
+    let index = 0;
+    for (const entry of KEY_CATALOG) {
+      for (const modifiers of modifierCombos) {
+        const resolved = resolveCatalogKey(entry, modifiers, index % 2 === 0);
+        if (!resolved.ok) continue;
+        index += 1;
+        items.push(
+          resolved.draft.kind === "text"
+            ? {
+                id: `item-${index}`,
+                kind: "text",
+                label: resolved.draft.label,
+                text: resolved.draft.text,
+                quick: resolved.draft.quick,
+              }
+            : {
+                id: `item-${index}`,
+                kind: "key",
+                label: resolved.draft.label,
+                tmuxKey: resolved.draft.tmuxKey,
+                quick: resolved.draft.quick,
+              }
+        );
+      }
+    }
+
+    expect(items.length).toBeGreaterThan(0);
+    const storage = createMemoryStorage();
+    const layouts: KeypadLayout[] = [{ id: "all-valid", label: "All", items }];
+
+    expect(saveKeypadLayouts(layouts, storage)).toBe(true);
+    expect(loadKeypadLayouts(storage)).toEqual(layouts);
+  });
+
+  it.each([
+    "UnknownKey",
+    "-l",
+    "-n",
+    "C-1",
+    "C-;",
+    "C-S-b",
+    "S-Tab",
+    "S-Enter",
+    "C-Tab",
+    "C-b extra",
+  ])("rejects unsupported stored tmuxKey %s and falls back without overwriting storage", (invalidKey) => {
+    const raw = JSON.stringify([
+      {
+        id: "l1",
+        label: "Bad",
+        items: [{ id: "k1", kind: "key", label: "Invalid", tmuxKey: invalidKey, quick: true }],
+      },
+    ]);
+    const storage = createMemoryStorage({ [KEYPAD_PRESETS_STORAGE_KEY]: raw });
+
+    expect(parseKeypadLayouts(raw)).toBeNull();
+    expect(loadKeypadLayouts(storage)).toEqual(createDefaultKeypadLayouts());
+    expect(storage.dump()[KEYPAD_PRESETS_STORAGE_KEY]).toBe(raw);
   });
 });
 

@@ -358,7 +358,7 @@ describe("PanePage", () => {
     for (const label of ["1", "2", "3", "OK", "Yes"]) {
       expect(within(keypadDialog).getByRole("button", { name: label })).toBeDisabled();
     }
-    await user.click(within(keypadDialog).getByRole("button", { name: "Close keypad" }));
+    await user.click(within(keypadDialog).getByRole("button", { name: "キーパッドを閉じる" }));
     await waitFor(() => {
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     });
@@ -652,7 +652,7 @@ describe("PanePage", () => {
     });
 
     // Close keypad, switch pane to %2 while send_keys for %1 is still pending
-    await user.click(screen.getByRole("button", { name: "Close keypad" }));
+    await user.click(screen.getByRole("button", { name: "キーパッドを閉じる" }));
     await waitFor(() => {
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     });
@@ -666,6 +666,94 @@ describe("PanePage", () => {
 
     expect(screen.queryByRole("button", { name: "Send Enter" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Close" })).not.toBeInTheDocument();
+  });
+
+  it("does not display an error from a stale pane send failure after switching panes, but still handles unauthorized", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "fetchSession").mockResolvedValue({ authenticated: true, user: "alice" });
+    vi.spyOn(api, "fetchSessionWindows").mockImplementation(async (sessionName) => {
+      if (sessionName === api.DASHBOARD_SESSION_NAME) {
+        throw new api.ApiError("not found", 404);
+      }
+      return sampleSessionWindows;
+    });
+    vi.spyOn(api, "fetchPaneDetail").mockImplementation(async (paneId) => {
+      if (paneId === "%2") {
+        return createPaneDetail({
+          pane: {
+            id: "%2",
+            index: 1,
+            active: false,
+            pid: "101",
+            current_command: "zsh",
+            current_path: "/workspace",
+            title: "shell",
+            process: {},
+          },
+          output: "pane two output",
+        });
+      }
+      return createPaneDetail();
+    });
+
+    let rejectFirstAction: ((reason: Error) => void) | undefined;
+    let rejectSecondAction: ((reason: Error) => void) | undefined;
+    vi.spyOn(api, "postAction")
+      .mockImplementationOnce(
+        () =>
+          new Promise<never>((_, reject) => {
+            rejectFirstAction = reject;
+          })
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise<never>((_, reject) => {
+            rejectSecondAction = reject;
+          })
+      );
+
+    renderPanePage();
+    await screen.findByText("plain output line");
+
+    // Start send_keys on %1, switch to %2, then reject %1's request with a regular error
+    await user.click(screen.getByRole("button", { name: "キーパッド" }));
+    await user.click(screen.getByRole("button", { name: "OK" }));
+    await waitFor(() => {
+      expect(rejectFirstAction).toBeDefined();
+    });
+    await user.click(screen.getByRole("button", { name: "キーパッドを閉じる" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+    await user.click(screen.getByRole("button", { name: "Open window and pane switcher" }));
+    await user.click(await screen.findByText("shell"));
+    await screen.findByText("pane two output");
+
+    await act(async () => {
+      rejectFirstAction?.(new Error("old pane send failed"));
+    });
+
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+    // Unauthorized rejection after pane switch still marks session unauthorized
+    await user.click(screen.getByRole("button", { name: "キーパッド" }));
+    await user.click(screen.getByRole("button", { name: "OK" }));
+    await waitFor(() => {
+      expect(rejectSecondAction).toBeDefined();
+    });
+    await user.click(screen.getByRole("button", { name: "キーパッドを閉じる" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+    await user.click(screen.getByRole("button", { name: "Open window and pane switcher" }));
+    await user.click(await screen.findByText("page.tsx"));
+    await screen.findByText("plain output line");
+
+    await act(async () => {
+      rejectSecondAction?.(new Error("unauthorized"));
+    });
+
+    expect(await screen.findByText("unauthorized")).toBeInTheDocument();
   });
 
   it("loads session windows on demand and switches windows and panes via PaneSwitcherDrawer", async () => {

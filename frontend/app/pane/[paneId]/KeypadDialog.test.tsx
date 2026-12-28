@@ -98,8 +98,13 @@ describe("KeypadDialog", () => {
     await user.click(addButtons[1]!);
 
     // Reorder and toggle quick on Ctrl+B
-    await user.click(screen.getByRole("button", { name: "Move git up" }));
+    await user.click(screen.getByRole("button", { name: "git を上へ移動" }));
     await user.click(screen.getByRole("button", { name: "クイックキー切替 Ctrl+B" }));
+
+    // Verify Japanese accessible names for move down, delete, and close controls
+    expect(screen.getByRole("button", { name: "git を下へ移動" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Ctrl+B を削除" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "キーパッドを閉じる" })).toBeEnabled();
 
     // Edit mode never sends keys
     expect(onPressItem).not.toHaveBeenCalled();

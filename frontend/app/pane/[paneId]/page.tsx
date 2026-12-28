@@ -189,10 +189,15 @@ export default function PanePage() {
       return null;
     }
 
+    const selection = selectedPaneRef.current;
+
     try {
       setBusy(true);
       setError("");
       await postAction(action, normalizedPayload);
+      if (selectedPaneRef.current !== selection) {
+        return null;
+      }
       const targetPaneId = String(normalizedPayload.target_pane ?? actionPaneId);
       return await refreshPane(targetPaneId, refreshInBackground);
     } catch (e) {
@@ -201,7 +206,9 @@ export default function PanePage() {
         markUnauthorized();
         return null;
       }
-      setError(message);
+      if (selectedPaneRef.current === selection) {
+        setError(message);
+      }
       return null;
     } finally {
       setBusy(false);

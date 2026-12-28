@@ -321,7 +321,7 @@ export function KeypadDialog({
           >
             {isEditing ? "完了" : "編集"}
           </Button>
-          <IconButton aria-label="Close keypad" onClick={handleClose} size="small">
+          <IconButton aria-label="キーパッドを閉じる" onClick={handleClose} size="small">
             <CloseIcon />
           </IconButton>
         </Stack>
@@ -673,7 +673,7 @@ export function KeypadDialog({
                             </Button>
                             <IconButton
                               size="small"
-                              aria-label={`Move ${item.label} up`}
+                              aria-label={`${item.label} を上へ移動`}
                               disabled={index === 0}
                               onClick={() => handleMoveItem(item.id, "up")}
                             >
@@ -681,7 +681,7 @@ export function KeypadDialog({
                             </IconButton>
                             <IconButton
                               size="small"
-                              aria-label={`Move ${item.label} down`}
+                              aria-label={`${item.label} を下へ移動`}
                               disabled={index === activeLayout.items.length - 1}
                               onClick={() => handleMoveItem(item.id, "down")}
                             >
@@ -690,7 +690,7 @@ export function KeypadDialog({
                             <IconButton
                               size="small"
                               color="error"
-                              aria-label={`Delete ${item.label}`}
+                              aria-label={`${item.label} を削除`}
                               onClick={() => handleDeleteItem(item.id)}
                             >
                               <DeleteIcon fontSize="small" />

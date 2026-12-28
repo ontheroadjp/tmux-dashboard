@@ -351,6 +351,34 @@ export function buildCustomTextDraft(rawText: string, quick: boolean): KeypadIte
   };
 }
 
+const ALL_MODIFIER_COMBINATIONS: readonly KeyModifiers[] = [
+  { shift: false, ctrl: false, alt: false },
+  { shift: true, ctrl: false, alt: false },
+  { shift: false, ctrl: true, alt: false },
+  { shift: false, ctrl: false, alt: true },
+  { shift: true, ctrl: true, alt: false },
+  { shift: true, ctrl: false, alt: true },
+  { shift: false, ctrl: true, alt: true },
+  { shift: true, ctrl: true, alt: true },
+];
+
+function buildValidTmuxKeys(): ReadonlySet<string> {
+  // Derive allowed tmux keys from the catalog and resolution rules so storage validation
+  // never drifts from what the edit UI can produce (#140).
+  const valid = new Set<string>();
+  for (const entry of KEY_CATALOG) {
+    for (const modifiers of ALL_MODIFIER_COMBINATIONS) {
+      const resolved = resolveCatalogKey(entry, modifiers, false);
+      if (resolved.ok && resolved.draft.kind === "key") {
+        valid.add(resolved.draft.tmuxKey);
+      }
+    }
+  }
+  return valid;
+}
+
+const VALID_TMUX_KEYS: ReadonlySet<string> = buildValidTmuxKeys();
+
 function generateId(prefix: string): string {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
     return `${prefix}-${crypto.randomUUID()}`;
@@ -387,11 +415,7 @@ function parseKeypadItem(value: unknown): KeypadItem | null {
     };
   }
 
-  if (
-    typeof value.tmuxKey !== "string"
-    || value.tmuxKey.trim() === ""
-    || /\s/.test(value.tmuxKey)
-  ) {
+  if (typeof value.tmuxKey !== "string" || !VALID_TMUX_KEYS.has(value.tmuxKey)) {
     return null;
   }
 
@@ -451,14 +475,14 @@ export function parseKeypadLayouts(raw: string | null): KeypadLayout[] | null {
 }
 
 export function loadKeypadLayouts(storage?: Pick<Storage, "getItem"> | null): KeypadLayout[] {
-  const target = storage === undefined
-    ? (typeof window !== "undefined" ? window.localStorage : null)
-    : storage;
-  if (!target) {
-    return createDefaultKeypadLayouts();
-  }
-
   try {
+    const target = storage === undefined
+      ? (typeof window !== "undefined" ? window.localStorage : null)
+      : storage;
+    if (!target) {
+      return createDefaultKeypadLayouts();
+    }
+
     const parsed = parseKeypadLayouts(target.getItem(KEYPAD_PRESETS_STORAGE_KEY));
     return parsed ?? createDefaultKeypadLayouts();
   } catch {
@@ -470,14 +494,14 @@ export function saveKeypadLayouts(
   layouts: readonly KeypadLayout[],
   storage?: Pick<Storage, "setItem"> | null
 ): boolean {
-  const target = storage === undefined
-    ? (typeof window !== "undefined" ? window.localStorage : null)
-    : storage;
-  if (!target) {
-    return false;
-  }
-
   try {
+    const target = storage === undefined
+      ? (typeof window !== "undefined" ? window.localStorage : null)
+      : storage;
+    if (!target) {
+      return false;
+    }
+
     target.setItem(KEYPAD_PRESETS_STORAGE_KEY, JSON.stringify(layouts));
     return true;
   } catch {
