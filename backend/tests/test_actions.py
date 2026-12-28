@@ -44,7 +44,7 @@ def test_create_dashboard_pane_creates_session_when_missing(monkeypatch):
 
     assert result == {"ok": True, "pane_id": "%10", "session": "tmux-dashboard"}
     assert calls == [
-        ["has-session", "-t", "=tmux-dashboard"],
+        ["has-session", "-t", "=tmux-dashboard:"],
         [
             "new-session",
             "-d",
@@ -122,20 +122,20 @@ def test_create_dashboard_pane_splits_and_applies_even_vertical_when_session_exi
 
     assert result == {"ok": True, "pane_id": "%6", "session": "tmux-dashboard"}
     assert calls == [
-        ["has-session", "-t", "=tmux-dashboard"],
-        ["list-panes", "-t", "=tmux-dashboard", "-F", "#{pane_id}"],
+        ["has-session", "-t", "=tmux-dashboard:"],
+        ["list-panes", "-t", "=tmux-dashboard:", "-F", "#{pane_id}"],
         [
             "split-window",
             "-v",
             "-t",
-            "=tmux-dashboard",
+            "=tmux-dashboard:",
             "-c",
             home_dir,
             "-P",
             "-F",
             "#{pane_id}",
         ],
-        ["select-layout", "-t", "=tmux-dashboard", "even-vertical"],
+        ["select-layout", "-t", "=tmux-dashboard:", "even-vertical"],
     ]
 
 
@@ -158,8 +158,8 @@ def test_create_dashboard_pane_rejects_when_pane_limit_reached(monkeypatch):
     assert result["ok"] is False
     assert result["code"] == PANE_LIMIT_EXCEEDED_CODE
     assert calls == [
-        ["has-session", "-t", "=tmux-dashboard"],
-        ["list-panes", "-t", "=tmux-dashboard", "-F", "#{pane_id}"],
+        ["has-session", "-t", "=tmux-dashboard:"],
+        ["list-panes", "-t", "=tmux-dashboard:", "-F", "#{pane_id}"],
     ]
 
 
@@ -199,4 +199,23 @@ def test_create_dashboard_pane_returns_timeout_from_has_session(monkeypatch):
 
     assert result["ok"] is False
     assert result["code"] == "TMUX_ACTION_TIMEOUT"
-    assert calls == [["has-session", "-t", "=tmux-dashboard"]]
+    assert calls == [["has-session", "-t", "=tmux-dashboard:"]]
+
+
+def test_create_dashboard_pane_adds_pane_to_existing_session_on_real_tmux(monkeypatch, isolated_tmux):
+    monkeypatch.delenv("DASHBOARD_SESSION_MAX_PANES", raising=False)
+    # A similar name must stay untouched because the target is an exact match.
+    assert isolated_tmux(["new-session", "-d", "-s", "tmux-dashboard-other"])["ok"] is True
+
+    first = execute_action("create_dashboard_pane", {})
+    second = execute_action("create_dashboard_pane", {})
+
+    assert first["ok"] is True, first
+    assert second["ok"] is True, second
+    panes = isolated_tmux(["list-panes", "-a", "-F", "#{session_name} #{pane_id}"])
+    panes_by_session = {}
+    for line in str(panes["stdout"]).splitlines():
+        session, pane_id = line.split()
+        panes_by_session.setdefault(session, []).append(pane_id)
+    assert panes_by_session["tmux-dashboard"] == [first["pane_id"], second["pane_id"]]
+    assert len(panes_by_session["tmux-dashboard-other"]) == 1

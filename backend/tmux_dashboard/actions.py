@@ -162,7 +162,8 @@ def _first_nonempty_line(value: object) -> str:
 
 def _action_create_dashboard_pane(_payload: Dict[str, object]) -> Dict[str, object]:
     home_dir = os.path.expanduser("~")
-    target_session = f"={DASHBOARD_SESSION_NAME}"
+    # split-window and select-layout reject an exact-match name without the trailing colon (#135).
+    target_session = f"={DASHBOARD_SESSION_NAME}:"
 
     has_result = _run_tmux(["has-session", "-t", target_session])
     if has_result.get("code") == "TMUX_ACTION_TIMEOUT":

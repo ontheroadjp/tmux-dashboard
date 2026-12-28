@@ -15,9 +15,9 @@ cd backend
 ./venv/bin/pytest -q
 ```
 
-route、認証、action、collector の変更では対応する `backend/tests/` を確認する。
+route、認証、action、collector の変更では対応する `backend/tests/` を確認する。tmux がない環境では、実際の tmux を使う test だけが skip される。
 
-根拠: `.github/workflows/ci.yml:19-25`, `backend/tests/`
+根拠: `.github/workflows/ci.yml:19-30`, `backend/tests/`, `backend/tests/conftest.py:isolated_tmux`
 
 ### Frontend
 
@@ -30,7 +30,7 @@ npm run build
 
 CI と同じ command を実行する。
 
-根拠: `.github/workflows/ci.yml:39-46`, `frontend/package.json:scripts`
+根拠: `.github/workflows/ci.yml:44-51`, `frontend/package.json:scripts`
 
 ### Shell
 

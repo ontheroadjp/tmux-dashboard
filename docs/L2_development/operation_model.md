@@ -2,8 +2,8 @@
 
 ## 前提
 
-- Python 3。CI は Python 3.12 を使用する。根拠: `.github/workflows/ci.yml:16-25`
-- Node.js と npm。CI は Node.js 20 と `npm ci` を使用する。根拠: `.github/workflows/ci.yml:34-44`
+- Python 3。CI は Python 3.12 を使用する。根拠: `.github/workflows/ci.yml:16-30`
+- Node.js と npm。CI は Node.js 20 と `npm ci` を使用する。根拠: `.github/workflows/ci.yml:39-49`
 - tmux。collector と action が CLI を実行する。根拠: `backend/tmux_dashboard/collectors.py:58-95`, `backend/tmux_dashboard/actions.py:9-17`
 - macOS production には macOS launchd が必要。根拠: `launchd/templates/*.plist.tmpl`
 - 別端末からのアクセスには Tailscale を標準で使う。手順: `docs/manual/tailscale.md`
@@ -87,7 +87,7 @@ cd frontend && npm test
 cd frontend && npm run build
 ```
 
-根拠: `.github/workflows/ci.yml:24-25`, `.github/workflows/ci.yml:41-46`
+根拠: `.github/workflows/ci.yml:29-30`, `.github/workflows/ci.yml:46-51`
 
 ## Command Inventory
 
@@ -97,9 +97,9 @@ cd frontend && npm run build
 |---|---|---|
 | `backend:install` | `cd backend && python3 -m venv venv && ./venv/bin/pip install -r requirements.txt` | `scripts/bootstrap.sh:82-97` |
 | `backend:run` | `cd backend && ./venv/bin/python run.py` | `backend/run.py:7-10` |
-| `backend:test` | `cd backend && ./venv/bin/pytest -q` | `.github/workflows/ci.yml:24-25` |
+| `backend:test` | `cd backend && ./venv/bin/pytest -q` | `.github/workflows/ci.yml:29-30` |
 | `frontend:install` | `cd frontend && npm install` | `scripts/bootstrap.sh:99-108` |
-| `frontend:install:ci` | `cd frontend && npm ci` | `.github/workflows/ci.yml:39-40` |
+| `frontend:install:ci` | `cd frontend && npm ci` | `.github/workflows/ci.yml:44-45` |
 | `frontend:dev` | `cd frontend && npm run dev` | `frontend/package.json:scripts.dev` |
 | `frontend:build` | `cd frontend && npm run build` | `frontend/package.json:scripts.build` |
 | `frontend:start` | `cd frontend && npm run start` | `frontend/package.json:scripts.start` |

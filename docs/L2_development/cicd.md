@@ -8,18 +8,21 @@
 
 ### Backend Tests
 
-Ubuntu 上で Python 3.12 の venv を作成し、requirements を install して pytest を実行する。
+Ubuntu 上で tmux を apt で導入し、Python 3.12 の venv を作成して requirements を install し、pytest を実行する。
 
 ```text
+sudo apt-get update
+sudo apt-get install -y tmux
+tmux -V
 python -m venv venv
 ./venv/bin/pip install --upgrade pip
 ./venv/bin/pip install -r requirements.txt
 ./venv/bin/pytest -q
 ```
 
-なぜ: backend の依存解決と test を clean runner で再現するため。
+なぜ: backend の依存解決と test を clean runner で再現し、実際の tmux を使う test も skip せず実行するため。
 
-根拠: `.github/workflows/ci.yml:9-25`
+根拠: `.github/workflows/ci.yml:9-30`
 
 ### Frontend Checks
 
@@ -34,7 +37,7 @@ npm run build
 
 なぜ: lock file に従う再現可能な install と、TypeScript 型検査・Vitest テスト・Next.js production build の成立を保証するため。
 
-根拠: `.github/workflows/ci.yml:27-46`
+根拠: `.github/workflows/ci.yml:32-51`
 
 ## Server Config Deploy
 
