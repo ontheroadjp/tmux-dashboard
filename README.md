@@ -84,6 +84,8 @@ cd frontend && npm test
 bash scripts/tests/test_venv.sh
 ```
 
+コンテナ外でのローカル実行では、実際の tmux を使う backend test は理由付きで skip されます（詳細は `docs/L2_development/test.md` を参照）。
+
 診断と状態表示:
 
 ```bash

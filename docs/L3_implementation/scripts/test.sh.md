@@ -23,6 +23,7 @@ Provides the unified local test entry point for backend pytest and frontend chec
 ## Caveats
 
 - Does not install dependencies automatically; requires `backend/venv` and `frontend/node_modules` to be provisioned first.
+- When run outside a container (without `/.dockerenv` or `GITHUB_ACTIONS=true`), backend tests that use a real tmux server are skipped with a reason without starting tmux (see `docs/L2_development/test.md`).
 
 ## Code References
 

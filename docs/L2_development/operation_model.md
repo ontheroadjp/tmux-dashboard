@@ -74,9 +74,9 @@ Flask は既定で `127.0.0.1:5001` に bind する。
 ./scripts/test.sh frontend
 ```
 
-全体 test は backend pytest、frontend typecheck、frontend test、frontend build の順で実行する。
+全体 test は backend pytest、frontend typecheck、frontend test、frontend build の順で実行する。コンテナ外でのローカル実行では、実際の tmux を使う backend test は理由付きで skip される（詳細は `docs/L2_development/test.md`）。
 
-根拠: `scripts/test.sh:17-57`
+根拠: `scripts/test.sh:17-57`, `backend/tests/conftest.py:isolated_tmux`
 
 個別 command:
 

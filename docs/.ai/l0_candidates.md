@@ -1,0 +1,1 @@
+- backend/tests/conftest.py:34-39 — 実 tmux を直接操作するテストはコンテナ内（`/.dockerenv`）または GitHub Actions（`GITHUB_ACTIONS=true`）でのみ実行し、ローカルのコンテナ外では起動しない (issue #137)
