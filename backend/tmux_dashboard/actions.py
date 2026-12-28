@@ -49,6 +49,14 @@ def _required_text(payload: Dict[str, object], key: str) -> str:
     return value
 
 
+def _escape_tmux_trailing_semicolon(value: str) -> str:
+    # tmux's argv parser treats a trailing ';' (including standalone ';') as a
+    # command separator unless escaped as '\;' (#140).
+    if value.endswith(";"):
+        return f"{value[:-1]}\\;"
+    return value
+
+
 def _action_send_keys(payload: Dict[str, object]) -> Dict[str, object]:
     target = _required_text(payload, "target_pane")
     keys = payload.get("keys", "")
@@ -61,12 +69,23 @@ def _action_send_keys(payload: Dict[str, object]) -> Dict[str, object]:
         key_args = [str(keys)]
 
     # Literal mode is expressed as ["-l", "<text>"] from frontend.
-    # Use explicit tmux option placement to avoid argument parsing ambiguity.
+    # Place '--' before the literal payload so strings starting with '-' are not
+    # parsed as tmux flags, and escape trailing ';' (#140).
     if key_args and key_args[0] == "-l":
         literal_text = key_args[1] if len(key_args) > 1 else ""
-        return _run_tmux(["send-keys", "-l", "-t", target, literal_text])
+        return _run_tmux(
+            [
+                "send-keys",
+                "-l",
+                "-t",
+                target,
+                "--",
+                _escape_tmux_trailing_semicolon(literal_text),
+            ]
+        )
 
-    return _run_tmux(["send-keys", "-t", target, *key_args])
+    escaped_keys = [_escape_tmux_trailing_semicolon(item) for item in key_args]
+    return _run_tmux(["send-keys", "-t", target, *escaped_keys])
 
 
 def _make_single_target_action(

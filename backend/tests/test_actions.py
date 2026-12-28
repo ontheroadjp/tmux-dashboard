@@ -1,4 +1,6 @@
 import os
+import shlex
+import sys
 import time
 from typing import Callable
 
@@ -54,7 +56,37 @@ def test_send_keys_literal_mode_routes_to_explicit_l_flag(monkeypatch):
     result = execute_action("send_keys", {"target_pane": "%1", "keys": ["-l", "echo hello"]})
 
     assert result["ok"] is True
-    assert captured["args"] == ["send-keys", "-l", "-t", "%1", "echo hello"]
+    assert captured["args"] == ["send-keys", "-l", "-t", "%1", "--", "echo hello"]
+
+
+@pytest.mark.parametrize(
+    ("keys", "expected_args"),
+    [
+        (["-l", "-n"], ["send-keys", "-l", "-t", "%1", "--", "-n"]),
+        (["-l", ";"], ["send-keys", "-l", "-t", "%1", "--", "\\;"]),
+        (["-l", "x;"], ["send-keys", "-l", "-t", "%1", "--", "x\\;"]),
+        (["-l", "a\\;"], ["send-keys", "-l", "-t", "%1", "--", "a\\\\;"]),
+        (["M-;"], ["send-keys", "-t", "%1", "M-\\;"]),
+        ([";"], ["send-keys", "-t", "%1", "\\;"]),
+    ],
+)
+def test_send_keys_protects_leading_dash_and_trailing_semicolon(
+    monkeypatch: pytest.MonkeyPatch,
+    keys: list[str],
+    expected_args: list[str],
+) -> None:
+    captured: dict[str, list[str]] = {}
+
+    def fake_run_tmux(args: list[str]) -> dict[str, object]:
+        captured["args"] = args
+        return {"ok": True}
+
+    monkeypatch.setattr("tmux_dashboard.actions._run_tmux", fake_run_tmux)
+
+    result = execute_action("send_keys", {"target_pane": "%1", "keys": keys})
+
+    assert result["ok"] is True
+    assert captured["args"] == expected_args
 
 
 def test_send_keys_requires_target_pane():
@@ -289,6 +321,67 @@ def test_send_keys_sends_literal_text_and_key_names_on_real_tmux(isolated_tmux):
 
     _wait_until(has_expected_output, "send_keys output to appear in pane")
     assert "GOT:Enter C-c" in captured
+
+
+def test_send_keys_delivers_leading_dash_and_trailing_semicolons_on_real_tmux(isolated_tmux):
+    reader_code = "\n".join(
+        [
+            "import os, sys, tty",
+            "fd = sys.stdin.fileno()",
+            "tty.setraw(fd)",
+            "os.write(1, b'READY\\r\\n')",
+            "buf = bytearray()",
+            "while True:",
+            "    ch = os.read(fd, 1)",
+            "    if not ch or ch == b'\\r':",
+            "        break",
+            "    buf.extend(ch)",
+            "os.write(1, ('HEX:' + buf.hex() + '\\r\\n').encode())",
+            "os.read(fd, 1)",
+        ]
+    )
+    created = isolated_tmux(
+        [
+            "new-session",
+            "-d",
+            "-s",
+            "work",
+            "-x",
+            "80",
+            "-y",
+            "24",
+            "-P",
+            "-F",
+            "#{pane_id}",
+            shlex.join([sys.executable, "-c", reader_code]),
+        ]
+    )
+    assert created["ok"] is True, created
+    pane_id = str(created["stdout"])
+
+    def is_ready() -> bool:
+        result = isolated_tmux(["capture-pane", "-p", "-t", pane_id])
+        return "READY" in str(result.get("stdout", ""))
+
+    _wait_until(is_ready, "raw reader pane to become ready")
+
+    assert execute_action("send_keys", {"target_pane": pane_id, "keys": ["-l", "-n"]})["ok"] is True
+    assert execute_action("send_keys", {"target_pane": pane_id, "keys": ["-l", ";"]})["ok"] is True
+    assert execute_action("send_keys", {"target_pane": pane_id, "keys": ["-l", "x;"]})["ok"] is True
+    assert execute_action("send_keys", {"target_pane": pane_id, "keys": ["M-;"]})["ok"] is True
+    assert execute_action("send_keys", {"target_pane": pane_id, "keys": ["Enter"]})["ok"] is True
+
+    expected_hex = b"-n;x;\x1b;".hex()
+    captured = ""
+
+    def has_expected_hex() -> bool:
+        nonlocal captured
+        result = isolated_tmux(["capture-pane", "-p", "-t", pane_id])
+        captured = str(result.get("stdout", ""))
+        return f"HEX:{expected_hex}" in captured
+
+    _wait_until(has_expected_hex, "escaped -n, ;, x;, and M-; bytes to appear in pane")
+    assert f"HEX:{expected_hex}" in captured
 
 
 def test_select_pane_switches_active_pane_on_real_tmux(isolated_tmux):
