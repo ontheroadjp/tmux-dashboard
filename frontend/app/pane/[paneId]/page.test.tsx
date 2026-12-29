@@ -171,6 +171,8 @@ describe("PanePage", () => {
     scrollToMock.mockImplementation(({ top }) => { region.scrollTop = top; });
     fireEvent.click(next);
     expect(region.scrollTop).toBe(100);
+    // Without a behavior, the container's CSS picks smooth or reduced motion.
+    expect(scrollToMock).toHaveBeenLastCalledWith({ top: 100 });
     fireEvent.click(next);
     expect(region.scrollTop).toBe(200);
     fireEvent.click(previous);
@@ -184,6 +186,126 @@ describe("PanePage", () => {
     expect(region.querySelector("[data-turn-marker]")).toBeNull();
     expect(next).toBeDisabled();
     expect(previous).toBeDisabled();
+  });
+
+  describe("turn jumps during a smooth scroll", () => {
+    let markerTops: number[];
+
+    async function advance(ms: number) {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(ms);
+      });
+    }
+
+    async function renderTurns() {
+      const fetch = vi.spyOn(api, "fetchPaneDetail").mockResolvedValue(
+        createPaneDetail({ output: "❯ a\n❯ b\n❯ c\n❯ d" })
+      );
+      const view = renderPanePage();
+      await advance(0);
+      const region = screen.getByRole("region", { name: "Pane output" });
+      Object.defineProperty(region, "scrollHeight", { configurable: true, value: 500 });
+      vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+        const index = Array.from(region.querySelectorAll("[data-turn-marker]")).indexOf(this);
+        return new DOMRect(0, index < 0 ? 0 : 68 + markerTops[index] - region.scrollTop);
+      });
+      // The scrollTo mock does not move the region, so each test places it mid-scroll.
+      function tap(name: string) {
+        scrollToMock.mockClear();
+        fireEvent.click(screen.getByRole("button", { name }));
+        return scrollToMock.mock.calls.map(([options]) => options.top);
+      }
+      function scrollTo(top: number) {
+        region.scrollTop = top;
+        fireEvent.scroll(region);
+      }
+      return {
+        fetch, region, scrollTo, view,
+        next: () => tap("Jump to next turn"),
+        previous: () => tap("Jump to previous turn"),
+      };
+    }
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+      markerTops = [0, 100, 200, 300];
+      vi.spyOn(api, "fetchSession").mockResolvedValue({ authenticated: true, user: "alice" });
+    });
+
+    it("moves one turn per tap in both directions and stops at the ends", async () => {
+      const { next, previous, scrollTo } = await renderTurns();
+      expect(next()).toEqual([100]);
+      scrollTo(40);
+      expect(next()).toEqual([200]);
+      expect(next()).toEqual([300]);
+      expect(next()).toEqual([]);
+      expect(previous()).toEqual([200]);
+      expect(previous()).toEqual([100]);
+      expect(previous()).toEqual([0]);
+      expect(previous()).toEqual([]);
+    });
+
+    it("follows the target while scroll events continue and the real position after they stop", async () => {
+      const { next, scrollTo } = await renderTurns();
+      expect(next()).toEqual([100]);
+      await advance(200);
+      scrollTo(40);
+      await advance(200);
+      expect(next()).toEqual([200]);
+      await advance(300);
+      expect(next()).toEqual([100]);
+    });
+
+    it.each([
+      { name: "wheel", interrupt: (region: HTMLElement) => fireEvent.wheel(region) },
+      { name: "pointer", interrupt: (region: HTMLElement) => fireEvent.pointerDown(region) },
+      { name: "key", interrupt: (region: HTMLElement) => fireEvent.keyDown(region, { key: "PageUp" }) },
+      {
+        name: "jump to latest",
+        interrupt: () => fireEvent.click(screen.getByRole("button", { name: "Jump to latest output" })),
+      },
+    ])("steps from the real position after $name input", async ({ interrupt }) => {
+      const { next, region, scrollTo } = await renderTurns();
+      next();
+      expect(next()).toEqual([200]);
+      interrupt(region);
+      scrollTo(40);
+      expect(next()).toEqual([100]);
+    });
+
+    it("steps from the real position after switching panes", async () => {
+      const { fetch, next, region, scrollTo, view } = await renderTurns();
+      next();
+      expect(next()).toEqual([200]);
+      const { pane } = createPaneDetail();
+      fetch.mockResolvedValue(createPaneDetail({ pane: { ...pane, id: "%2" }, output: "❯ e\n❯ f\n❯ g\n❯ h" }));
+      mockPaneIdParam = "%252";
+      view.rerender(
+        <DashboardThemeProvider>
+          <PanePage />
+        </DashboardThemeProvider>
+      );
+      await advance(0);
+      expect(region).toHaveTextContent("❯ e");
+      scrollTo(40);
+      expect(next()).toEqual([100]);
+    });
+
+    it.each([
+      { name: "moved turns", tops: [0, 50, 130, 230], scrollHeight: 500, direction: "next", expected: 130 },
+      { name: "a shorter range", tops: [0, 45, 80, 90], scrollHeight: 60, direction: "previous", expected: 45 },
+    ] as const)("uses the updated output after polling returns $name", async ({ tops, scrollHeight, direction, expected }) => {
+      const turns = await renderTurns();
+      await advance(2900);
+      expect(turns.next()).toEqual([100]);
+      turns.fetch.mockResolvedValue(createPaneDetail({ output: "❯ b\n❯ c\n❯ d\n❯ e" }));
+      await advance(100);
+      expect(turns.region).toHaveTextContent("❯ e");
+      markerTops = [...tops];
+      Object.defineProperty(turns.region, "scrollHeight", { configurable: true, value: scrollHeight });
+      turns.scrollTo(40);
+      expect(turns[direction]()).toEqual([expected]);
+    });
   });
 
   it("renders ANSI colored output, plain output, and floating controls without calling fetchSnapshot", async () => {

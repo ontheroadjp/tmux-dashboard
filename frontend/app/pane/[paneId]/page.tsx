@@ -44,6 +44,9 @@ const OUTPUT_CLEARANCE = OUTPUT_BUTTON_SIZE + 2 * OUTPUT_BUTTON_INSET;
 const FOLLOW_UP_BUTTON_HEIGHT = 44;
 const FOLLOW_UP_BUTTON_GAP = 16;
 const CLEAR_TERMINAL_LINE = "C-u";
+// iOS Safari may lack scrollend, so a scroll counts as finished after this long without scroll
+// events. Shorter gaps can occur while a smooth scroll eases out (#153).
+const TURN_SCROLL_IDLE_MS = 300;
 
 const outputButtonSx = {
   width: OUTPUT_BUTTON_SIZE,
@@ -136,6 +139,7 @@ export default function PanePage() {
   const [pendingInput, setPendingInput] = useState<PendingInput | null>(null);
   const draftRevisionRef = useRef(0);
   const outputRef = useRef<HTMLDivElement | null>(null);
+  const turnScrollRef = useRef<{ top: number; activeAt: number } | null>(null);
   const inputToggleButtonRef = useRef<HTMLButtonElement | null>(null);
   const focusInputToggleAfterKeypadCloseRef = useRef(false);
 
@@ -188,14 +192,31 @@ export default function PanePage() {
   function jumpTurn(direction: "next" | "previous") {
     const output = outputRef.current;
     if (!output) return;
-    const current = output.scrollTop;
+    const scrollTop = output.scrollTop;
     const origin = output.getBoundingClientRect().top + OUTPUT_CLEARANCE;
     const positions = Array.from(output.querySelectorAll("[data-turn-marker]"),
-      marker => marker.getBoundingClientRect().top - origin + current);
-    const top = turnTarget(positions, current, direction, output.scrollHeight - output.clientHeight);
-    // Each tap must see the final position of the preceding jump (#151).
-    if (top !== null) output.scrollTo({ top, behavior: "instant" });
+      marker => marker.getBoundingClientRect().top - origin + scrollTop);
+    const maximum = output.scrollHeight - output.clientHeight;
+    // During a smooth scroll, scrollTop is still short of the target, so stepping from it would
+    // pick the same turn again. Polling keeps the target because the browser still scrolls to it (#153).
+    const moving = turnScrollRef.current;
+    const current = moving && performance.now() - moving.activeAt < TURN_SCROLL_IDLE_MS
+      ? Math.min(moving.top, maximum)
+      : scrollTop;
+    const top = turnTarget(positions, current, direction, maximum);
+    if (top === null) return;
+    turnScrollRef.current = { top, activeAt: performance.now() };
+    output.scrollTo({ top });
   }
+
+  function keepTurnScroll() {
+    if (turnScrollRef.current) turnScrollRef.current.activeAt = performance.now();
+  }
+
+  function cancelTurnScroll() {
+    turnScrollRef.current = null;
+  }
+
   const sendKeysAllowed = allowed.has("send_keys");
   const canSendKeys = sendKeysAllowed && !busy;
   const canCreatePane = allowed.has("create_dashboard_pane") && !busy;
@@ -205,6 +226,7 @@ export default function PanePage() {
 
   const scrollToLatest = useCallback((behavior?: ScrollBehavior) => {
     const output = outputRef.current;
+    turnScrollRef.current = null;
     output?.scrollTo(
       behavior
         ? { top: output.scrollHeight, behavior }
@@ -504,6 +526,10 @@ export default function PanePage() {
           ref={outputRef}
           role="region"
           aria-label="Pane output"
+          onScroll={keepTurnScroll}
+          onWheel={cancelTurnScroll}
+          onPointerDown={cancelTurnScroll}
+          onKeyDown={cancelTurnScroll}
           sx={{
             minHeight: 0,
             p: 1.5,
