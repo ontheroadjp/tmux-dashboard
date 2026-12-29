@@ -199,18 +199,23 @@ export default function PanePage() {
     const maximum = output.scrollHeight - output.clientHeight;
     // During a smooth scroll, scrollTop is still short of the target, so stepping from it would
     // pick the same turn again. Polling keeps the target because the browser still scrolls to it (#153).
-    const moving = turnScrollRef.current;
-    const current = moving && performance.now() - moving.activeAt < TURN_SCROLL_IDLE_MS
-      ? Math.min(moving.top, maximum)
-      : scrollTop;
+    const moving = activeTurnScroll();
+    const current = moving ? Math.min(moving.top, maximum) : scrollTop;
     const top = turnTarget(positions, current, direction, maximum);
     if (top === null) return;
     turnScrollRef.current = { top, activeAt: performance.now() };
     output.scrollTo({ top });
   }
 
+  function activeTurnScroll() {
+    const moving = turnScrollRef.current;
+    return moving && performance.now() - moving.activeAt < TURN_SCROLL_IDLE_MS ? moving : null;
+  }
+
   function keepTurnScroll() {
-    if (turnScrollRef.current) turnScrollRef.current.activeAt = performance.now();
+    // A finished jump stays finished, or an unrelated scroll would revive its target.
+    const moving = activeTurnScroll();
+    if (moving) moving.activeAt = performance.now();
   }
 
   function cancelTurnScroll() {

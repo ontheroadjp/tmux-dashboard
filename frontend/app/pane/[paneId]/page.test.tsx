@@ -253,6 +253,8 @@ describe("PanePage", () => {
       await advance(200);
       expect(next()).toEqual([200]);
       await advance(300);
+      // A later scroll must not revive the finished jump.
+      scrollTo(50);
       expect(next()).toEqual([100]);
     });
 
