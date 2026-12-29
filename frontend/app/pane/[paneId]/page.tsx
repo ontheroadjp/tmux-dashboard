@@ -76,6 +76,14 @@ function maxScrollTop(output: HTMLElement) {
   return output.scrollHeight - output.clientHeight;
 }
 
+function measureTurns(output: HTMLElement) {
+  const scrollTop = output.scrollTop;
+  const origin = output.getBoundingClientRect().top + OUTPUT_CLEARANCE;
+  const positions = Array.from(output.querySelectorAll("[data-turn-marker]"),
+    marker => marker.getBoundingClientRect().top - origin + scrollTop);
+  return { positions, scrollTop, maximum: maxScrollTop(output) };
+}
+
 type PendingInput =
   | { kind: "send"; paneId: string; afterLoad: number; draftRevision: number }
   | { kind: "quick"; paneId: string };
@@ -152,6 +160,7 @@ export default function PanePage() {
   const outputRef = useRef<HTMLDivElement | null>(null);
   const turnSelectionRef = useRef<TurnSelection | null>(null);
   const [turnPosition, setTurnPosition] = useState<{ direction: TurnDirection; label: string } | null>(null);
+  const [reachableTurns, setReachableTurns] = useState({ next: false, previous: false });
   const inputToggleButtonRef = useRef<HTMLButtonElement | null>(null);
   const focusInputToggleAfterKeypadCloseRef = useRef(false);
 
@@ -200,6 +209,7 @@ export default function PanePage() {
   const lineBreaks = { softWraps: detail?.output_soft_wraps, fullLines: detail?.output_full_lines };
   const terminalOutput = detail?.output_ansi || detail?.output || "";
   const turns = turnOffsets(terminalOutput, lineBreaks.softWraps);
+  const headings = turnHeadings(terminalOutput, turns);
 
   useEffect(() => {
     if (!turnPosition) return;
@@ -210,24 +220,14 @@ export default function PanePage() {
   function jumpTurn(direction: TurnDirection) {
     const output = outputRef.current;
     if (!output) return;
-    const scrollTop = output.scrollTop;
-    const origin = output.getBoundingClientRect().top + OUTPUT_CLEARANCE;
-    const positions = Array.from(output.querySelectorAll("[data-turn-marker]"),
-      marker => marker.getBoundingClientRect().top - origin + scrollTop);
-    const maximum = maxScrollTop(output);
-    const headings = turnHeadings(terminalOutput, turns);
-
-    dropMovedTurnSelection(output);
-    const selection = turnSelectionRef.current;
-    const selected = selection && followTurn(selection.headings, headings, selection.turn);
+    const selected = syncTurnButtons(output);
+    const { positions, scrollTop, maximum } = measureTurns(output);
     const turn = selectTurn(positions, { selected, scrollTop, maximum }, direction);
-    const shown = turn ?? (direction === "next" ? positions.length - 1 : 0);
-    setTurnPosition({ direction, label: `${shown + 1}/${positions.length}` });
-    if (turn === null) {
-      turnSelectionRef.current = null;
-      return;
-    }
+    if (turn === null) return;
 
+    setTurnPosition({ direction, label: `${turn + 1}/${positions.length}` });
+    updateReachableTurns(output, turn);
+    const selection = turnSelectionRef.current;
     const top = Math.max(0, Math.min(maximum, Math.round(positions[turn])));
     const destination = selection ? Math.min(selection.top, maximum) : scrollTop;
     const scrolls = top !== destination;
@@ -252,17 +252,37 @@ export default function PanePage() {
     if (Math.abs(output.scrollTop - settled) > 1) turnSelectionRef.current = null;
   }
 
+  // Runs on every scroll event, so an unchanged result must keep the old state and skip the render.
+  const updateReachableTurns = useCallback((output: HTMLElement, selected: number | null) => {
+    const { positions, ...scroll } = measureTurns(output);
+    const next = selectTurn(positions, { selected, ...scroll }, "next") !== null;
+    const previous = selectTurn(positions, { selected, ...scroll }, "previous") !== null;
+    setReachableTurns(current =>
+      current.next === next && current.previous === previous ? current : { next, previous });
+  }, []);
+
+  // Returns the selected turn's index in the current output, or null without a selection.
+  function syncTurnButtons(output: HTMLElement) {
+    dropMovedTurnSelection(output);
+    const selection = turnSelectionRef.current;
+    const selected = selection && followTurn(selection.headings, headings, selection.turn);
+    updateReachableTurns(output, selected);
+    return selected;
+  }
+
   function trackTurnScroll() {
     const output = outputRef.current;
+    if (!output) return;
     const selection = turnSelectionRef.current;
-    if (!output || !selection) return;
-    if (isTurnScrollActive(selection)) selection.activeAt = performance.now();
-    else dropMovedTurnSelection(output);
+    if (selection && isTurnScrollActive(selection)) selection.activeAt = performance.now();
+    syncTurnButtons(output);
   }
 
   function endTurnScroll() {
     // Touching the output alone keeps the selection; it goes once the position changes.
     if (turnSelectionRef.current) turnSelectionRef.current.activeAt = -Infinity;
+    // A touch can stop the scroll short of the turn without another scroll event.
+    if (outputRef.current) syncTurnButtons(outputRef.current);
   }
 
   const sendKeysAllowed = allowed.has("send_keys");
@@ -281,12 +301,26 @@ export default function PanePage() {
         ? { top: output.scrollHeight, behavior }
         : { top: output.scrollHeight }
     );
-  }, []);
+    // At the bottom already, no scroll event follows.
+    if (output) updateReachableTurns(output, null);
+  }, [updateReachableTurns]);
 
   useLayoutEffect(() => {
     if (!isAuthenticated || !loadedSelection || loadedSelection !== selectedPaneRef.current) return;
     scrollToLatest("instant");
   }, [isAuthenticated, loadedSelection, selectedPaneRef, scrollToLatest]);
+
+  // Must stay after the effect above, which drops the previous pane's selection. New output and
+  // resizing move the turns without a scroll event. syncTurnButtons reads nothing else that changes
+  // between renders, so detail is enough to keep the observer's copy current.
+  useLayoutEffect(() => {
+    const output = outputRef.current;
+    if (!isAuthenticated || !detail || !output) return;
+    syncTurnButtons(output);
+    const observer = new ResizeObserver(() => { syncTurnButtons(output); });
+    observer.observe(output);
+    return () => observer.disconnect();
+  }, [isAuthenticated, detail]);
 
   useEffect(() => {
     if (showFollowUp) scrollToLatest();
@@ -707,9 +741,15 @@ export default function PanePage() {
             key={direction}
             aria-label={`Jump to ${direction} turn`}
             disabled={!detail || !turns.length}
+            // A press can reach the last turn that way, and a natively disabled button would drop
+            // the keyboard focus it was pressed with (#157). jumpTurn ignores presses at an end.
+            aria-disabled={!reachableTurns[direction]}
+            disableRipple={!reachableTurns[direction]}
             onClick={() => jumpTurn(direction)}
             sx={{
               ...outputButtonSx,
+              "&[aria-disabled=true]": { color: "action.disabled", cursor: "default" },
+              "&[aria-disabled=true]:hover:not(.Mui-focusVisible)": { bgcolor: "background.paper" },
               position: "absolute",
               bottom: `${OUTPUT_BUTTON_INSET}px`,
               [direction === "next" ? "left" : "right"]: `${OUTPUT_BUTTON_INSET}px`,

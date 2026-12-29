@@ -100,7 +100,8 @@ export function selectTurn(
   const last = positions.length - 1;
   if (last < 0) return null;
   if (selected !== null) {
-    return Math.max(0, Math.min(last, selected + (direction === "next" ? 1 : -1)));
+    const turn = selected + (direction === "next" ? 1 : -1);
+    return turn >= 0 && turn <= last ? turn : null;
   }
   // scrollTop can be fractional while the maximum is rounded.
   if (scrollTop >= maximum - 1) {
