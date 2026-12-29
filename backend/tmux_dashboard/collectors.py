@@ -410,7 +410,7 @@ def _find_line_breaks(display: str, joined: str, pane_width: int) -> tuple[List[
     return soft_wraps, full_lines
 
 
-def _capture_pane_output(pane_id: str, lines: int = 200, *, color: bool = False) -> PaneCapture:
+def _capture_pane_output(pane_id: str, lines: int = 400, *, color: bool = False) -> PaneCapture:
     if not pane_id:
         return PaneCapture("")
 

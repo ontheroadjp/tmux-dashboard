@@ -15,6 +15,9 @@ import {
 import MenuIcon from "@mui/icons-material/Menu";
 import SelectAllIcon from "@mui/icons-material/SelectAll";
 import VerticalAlignBottomIcon from "@mui/icons-material/VerticalAlignBottom";
+import KeyboardArrowDown from "@mui/icons-material/KeyboardArrowDown";
+import KeyboardArrowUp from "@mui/icons-material/KeyboardArrowUp";
+import { turnOffsets, turnTarget } from "../../../lib/terminal-turns";
 import { parseTerminalColors, terminalDefaults, type TerminalPalette } from "../../../lib/terminal-colors";
 import { linkifyTerminalText, type LineBreaks } from "../../../lib/terminal-links";
 import { formatActionError, postAction } from "../../../lib/api";
@@ -37,6 +40,7 @@ import { usePanePolling } from "./usePanePolling";
 
 const OUTPUT_BUTTON_SIZE = 44;
 const OUTPUT_BUTTON_INSET = 12;
+const OUTPUT_CLEARANCE = OUTPUT_BUTTON_SIZE + 2 * OUTPUT_BUTTON_INSET;
 const FOLLOW_UP_BUTTON_HEIGHT = 44;
 const FOLLOW_UP_BUTTON_GAP = 16;
 const CLEAR_TERMINAL_LINE = "C-u";
@@ -62,8 +66,36 @@ type PendingInput =
   | { kind: "send"; paneId: string; afterLoad: number; draftRevision: number }
   | { kind: "quick"; paneId: string };
 
-function renderTerminalOutput(output: string, breaks: LineBreaks, palette?: TerminalPalette) {
-  return linkifyTerminalText(parseTerminalColors(output, palette), breaks).map(({ offset, text, style, href }) =>
+function renderTerminalOutput(output: string, breaks: LineBreaks, turns: number[], palette?: TerminalPalette) {
+  let next = 0;
+  return linkifyTerminalText(parseTerminalColors(output, palette), breaks).flatMap((segment) => {
+    const parts = [];
+    let start = segment.offset;
+    const end = start + segment.text.length;
+    while (start < end) {
+      const marked = turns[next] === start;
+      if (marked) next++;
+      const stop = Math.min(end, turns[next] ?? end);
+      const offset = start;
+      if (marked) {
+        parts.push(
+          <span key={`turn-${offset}`} style={{ position: "relative" }}>
+            <span data-turn-marker aria-hidden="true" style={{
+              position: "absolute", left: -9, top: 0, height: "1em", width: 4,
+              background: "currentColor", pointerEvents: "none", userSelect: "none",
+            }} />
+          </span>
+        );
+      }
+      parts.push(renderSegment({ ...segment, offset, text: segment.text.slice(start - segment.offset, stop - segment.offset) }));
+      start = stop;
+    }
+    return parts;
+  });
+}
+
+function renderSegment({ href, offset, text, style }: ReturnType<typeof linkifyTerminalText>[number]) {
+  return (
     href ? (
       <a
         key={offset}
@@ -150,6 +182,20 @@ export default function PanePage() {
     && (pendingInput.kind === "quick" || outputLoad >= pendingInput.afterLoad);
 
   const lineBreaks = { softWraps: detail?.output_soft_wraps, fullLines: detail?.output_full_lines };
+  const terminalOutput = detail?.output_ansi || detail?.output || "";
+  const turns = turnOffsets(terminalOutput, lineBreaks.softWraps);
+
+  function jumpTurn(direction: "next" | "previous") {
+    const output = outputRef.current;
+    if (!output) return;
+    const current = output.scrollTop;
+    const origin = output.getBoundingClientRect().top + OUTPUT_CLEARANCE;
+    const positions = Array.from(output.querySelectorAll("[data-turn-marker]"),
+      marker => marker.getBoundingClientRect().top - origin + current);
+    const top = turnTarget(positions, current, direction, output.scrollHeight - output.clientHeight);
+    // Each tap must see the final position of the preceding jump (#151).
+    if (top !== null) output.scrollTo({ top, behavior: "instant" });
+  }
   const sendKeysAllowed = allowed.has("send_keys");
   const canSendKeys = sendKeysAllowed && !busy;
   const canCreatePane = allowed.has("create_dashboard_pane") && !busy;
@@ -461,7 +507,7 @@ export default function PanePage() {
           sx={{
             minHeight: 0,
             p: 1.5,
-            paddingTop: `${OUTPUT_BUTTON_SIZE + 2 * OUTPUT_BUTTON_INSET}px`,
+            paddingTop: `${OUTPUT_CLEARANCE}px`,
             paddingBottom: `${OUTPUT_BUTTON_SIZE + 2 * OUTPUT_BUTTON_INSET + (showFollowUp ? FOLLOW_UP_BUTTON_HEIGHT + FOLLOW_UP_BUTTON_GAP : 0)}px`,
             overflow: "auto",
             scrollBehavior: "smooth",
@@ -478,9 +524,9 @@ export default function PanePage() {
           }}
         >
           {detail?.output_ansi
-            ? renderTerminalOutput(detail.output_ansi, lineBreaks, detail.output_palette)
+            ? renderTerminalOutput(detail.output_ansi, lineBreaks, turns, detail.output_palette)
             : detail
-              ? detail.output ? renderTerminalOutput(detail.output, lineBreaks) : "(empty)"
+              ? detail.output ? renderTerminalOutput(detail.output, lineBreaks, turns) : "(empty)"
               : "loading..."}
         </Box>
         {/* Stays enabled without detail: the sidebar has the only link to the top page (#145). */}
@@ -581,6 +627,22 @@ export default function PanePage() {
             )}
           </Stack>
         ) : null}
+        {(["next", "previous"] as const).map(direction => (
+          <IconButton
+            key={direction}
+            aria-label={`Jump to ${direction} turn`}
+            disabled={!detail || !turns.length}
+            onClick={() => jumpTurn(direction)}
+            sx={{
+              ...outputButtonSx,
+              position: "absolute",
+              bottom: `${OUTPUT_BUTTON_INSET}px`,
+              [direction === "next" ? "left" : "right"]: `${OUTPUT_BUTTON_INSET}px`,
+            }}
+          >
+            {direction === "next" ? <KeyboardArrowDown /> : <KeyboardArrowUp />}
+          </IconButton>
+        ))}
         <IconButton
           aria-label="Jump to latest output"
           disabled={!detail}
