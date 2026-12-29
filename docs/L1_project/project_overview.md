@@ -28,7 +28,7 @@ tmux-dashboard は、macOS 上の tmux と関連するネットワーク状態�
 
 - tmux session/window/pane の階層状態と pane process 情報を収集する。根拠: `backend/tmux_dashboard/collectors.py:37-154`
 - listening TCP server、SSH process、SSH tunnel 候補を収集する。根拠: `backend/tmux_dashboard/collectors.py:157-207`
-- pane の metadata と直近 200 行の出力を取得する。根拠: `backend/tmux_dashboard/collectors.py:210-226`, `backend/tmux_dashboard/collectors.py:319-336`
+- pane の metadata、表示中の出力と最大 400 行の履歴を取得する。根拠: `backend/tmux_dashboard/collectors.py:413-445`, `backend/tmux_dashboard/collectors.py:539-577`
 - `send_keys`、選択、削除、window 作成、pane 分割、専用セッション `tmux-dashboard` への新規ペイン作成（`create_dashboard_pane`）を実行する。根拠: `backend/tmux_dashboard/actions.py:57-268`
 - login、session 検証、snapshot、pane detail、session windows、directory listing、action API を提供する。根拠: `backend/tmux_dashboard/routes.py:112-239`
 - ペイン詳細画面のシェルペインでは、右上 `cd` ボタンから GUI ディレクトリピッカーを開いて `send_keys` 経由で安全にディレクトリ移動できる。根拠: `frontend/app/pane/[paneId]/page.tsx`, `frontend/app/pane/[paneId]/DirectoryPickerDialog.tsx`, `frontend/lib/shell.ts`
