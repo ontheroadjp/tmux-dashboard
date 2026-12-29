@@ -17,7 +17,9 @@ import SelectAllIcon from "@mui/icons-material/SelectAll";
 import VerticalAlignBottomIcon from "@mui/icons-material/VerticalAlignBottom";
 import KeyboardArrowDown from "@mui/icons-material/KeyboardArrowDown";
 import KeyboardArrowUp from "@mui/icons-material/KeyboardArrowUp";
-import { turnOffsets, turnTarget } from "../../../lib/terminal-turns";
+import {
+  followTurn, selectTurn, turnHeadings, turnOffsets, type TurnDirection,
+} from "../../../lib/terminal-turns";
 import { parseTerminalColors, terminalDefaults, type TerminalPalette } from "../../../lib/terminal-colors";
 import { linkifyTerminalText, type LineBreaks } from "../../../lib/terminal-links";
 import { formatActionError, postAction } from "../../../lib/api";
@@ -47,6 +49,8 @@ const CLEAR_TERMINAL_LINE = "C-u";
 // iOS Safari may lack scrollend, so a scroll counts as finished after this long without scroll
 // events. Shorter gaps can occur while a smooth scroll eases out (#153).
 const TURN_SCROLL_IDLE_MS = 300;
+const TURN_POSITION_MS = 1000;
+const TURN_POSITION_GAP = 4;
 
 const outputButtonSx = {
   width: OUTPUT_BUTTON_SIZE,
@@ -64,6 +68,13 @@ const followUpButtonSx = {
   borderRadius: 1,
   pointerEvents: "auto",
 } as const;
+
+// top is where the jump to the turn scrolls; activeAt is when that scroll was last seen moving.
+type TurnSelection = { turn: number; headings: string[]; top: number; activeAt: number };
+
+function maxScrollTop(output: HTMLElement) {
+  return output.scrollHeight - output.clientHeight;
+}
 
 type PendingInput =
   | { kind: "send"; paneId: string; afterLoad: number; draftRevision: number }
@@ -139,7 +150,8 @@ export default function PanePage() {
   const [pendingInput, setPendingInput] = useState<PendingInput | null>(null);
   const draftRevisionRef = useRef(0);
   const outputRef = useRef<HTMLDivElement | null>(null);
-  const turnScrollRef = useRef<{ top: number; activeAt: number } | null>(null);
+  const turnSelectionRef = useRef<TurnSelection | null>(null);
+  const [turnPosition, setTurnPosition] = useState<{ direction: TurnDirection; label: string } | null>(null);
   const inputToggleButtonRef = useRef<HTMLButtonElement | null>(null);
   const focusInputToggleAfterKeypadCloseRef = useRef(false);
 
@@ -189,37 +201,68 @@ export default function PanePage() {
   const terminalOutput = detail?.output_ansi || detail?.output || "";
   const turns = turnOffsets(terminalOutput, lineBreaks.softWraps);
 
-  function jumpTurn(direction: "next" | "previous") {
+  useEffect(() => {
+    if (!turnPosition) return;
+    const timer = window.setTimeout(() => setTurnPosition(null), TURN_POSITION_MS);
+    return () => window.clearTimeout(timer);
+  }, [turnPosition]);
+
+  function jumpTurn(direction: TurnDirection) {
     const output = outputRef.current;
     if (!output) return;
     const scrollTop = output.scrollTop;
     const origin = output.getBoundingClientRect().top + OUTPUT_CLEARANCE;
     const positions = Array.from(output.querySelectorAll("[data-turn-marker]"),
       marker => marker.getBoundingClientRect().top - origin + scrollTop);
-    const maximum = output.scrollHeight - output.clientHeight;
-    // During a smooth scroll, scrollTop is still short of the target, so stepping from it would
-    // pick the same turn again. Polling keeps the target because the browser still scrolls to it (#153).
-    const moving = activeTurnScroll();
-    const current = moving ? Math.min(moving.top, maximum) : scrollTop;
-    const top = turnTarget(positions, current, direction, maximum);
-    if (top === null) return;
-    turnScrollRef.current = { top, activeAt: performance.now() };
-    output.scrollTo({ top });
+    const maximum = maxScrollTop(output);
+    const headings = turnHeadings(terminalOutput, turns);
+
+    dropMovedTurnSelection(output);
+    const selection = turnSelectionRef.current;
+    const selected = selection && followTurn(selection.headings, headings, selection.turn);
+    const turn = selectTurn(positions, { selected, scrollTop, maximum }, direction);
+    const shown = turn ?? (direction === "next" ? positions.length - 1 : 0);
+    setTurnPosition({ direction, label: `${shown + 1}/${positions.length}` });
+    if (turn === null) {
+      turnSelectionRef.current = null;
+      return;
+    }
+
+    const top = Math.max(0, Math.min(maximum, Math.round(positions[turn])));
+    const destination = selection ? Math.min(selection.top, maximum) : scrollTop;
+    const scrolls = top !== destination;
+    turnSelectionRef.current = {
+      turn, headings, top,
+      // Without a scroll there is nothing to wait for, so the next manual scroll must count.
+      activeAt: scrolls ? performance.now() : selection?.activeAt ?? -Infinity,
+    };
+    if (scrolls) output.scrollTo({ top });
   }
 
-  function activeTurnScroll() {
-    const moving = turnScrollRef.current;
-    return moving && performance.now() - moving.activeAt < TURN_SCROLL_IDLE_MS ? moving : null;
+  function isTurnScrollActive(selection: TurnSelection) {
+    return performance.now() - selection.activeAt < TURN_SCROLL_IDLE_MS;
   }
 
-  function keepTurnScroll() {
-    // A finished jump stays finished, or an unrelated scroll would revive its target.
-    const moving = activeTurnScroll();
-    if (moving) moving.activeAt = performance.now();
+  // During a jump's smooth scroll, scrollTop is still short of the target, so only a settled
+  // position says that the reader moved away from the selected turn (#153).
+  function dropMovedTurnSelection(output: HTMLElement) {
+    const selection = turnSelectionRef.current;
+    if (!selection || isTurnScrollActive(selection)) return;
+    const settled = Math.min(selection.top, maxScrollTop(output));
+    if (Math.abs(output.scrollTop - settled) > 1) turnSelectionRef.current = null;
   }
 
-  function cancelTurnScroll() {
-    turnScrollRef.current = null;
+  function trackTurnScroll() {
+    const output = outputRef.current;
+    const selection = turnSelectionRef.current;
+    if (!output || !selection) return;
+    if (isTurnScrollActive(selection)) selection.activeAt = performance.now();
+    else dropMovedTurnSelection(output);
+  }
+
+  function endTurnScroll() {
+    // Touching the output alone keeps the selection; it goes once the position changes.
+    if (turnSelectionRef.current) turnSelectionRef.current.activeAt = -Infinity;
   }
 
   const sendKeysAllowed = allowed.has("send_keys");
@@ -231,7 +274,8 @@ export default function PanePage() {
 
   const scrollToLatest = useCallback((behavior?: ScrollBehavior) => {
     const output = outputRef.current;
-    turnScrollRef.current = null;
+    turnSelectionRef.current = null;
+    setTurnPosition(null);
     output?.scrollTo(
       behavior
         ? { top: output.scrollHeight, behavior }
@@ -531,10 +575,10 @@ export default function PanePage() {
           ref={outputRef}
           role="region"
           aria-label="Pane output"
-          onScroll={keepTurnScroll}
-          onWheel={cancelTurnScroll}
-          onPointerDown={cancelTurnScroll}
-          onKeyDown={cancelTurnScroll}
+          onScroll={trackTurnScroll}
+          onWheel={endTurnScroll}
+          onPointerDown={endTurnScroll}
+          onKeyDown={endTurnScroll}
           sx={{
             minHeight: 0,
             p: 1.5,
@@ -674,6 +718,30 @@ export default function PanePage() {
             {direction === "next" ? <KeyboardArrowDown /> : <KeyboardArrowUp />}
           </IconButton>
         ))}
+        {/* Always mounted: screen readers announce changes only in an existing live region. */}
+        <Box role="status">
+          {turnPosition ? (
+            <Typography
+              variant="caption"
+              sx={{
+                position: "absolute",
+                bottom: `${OUTPUT_BUTTON_INSET + OUTPUT_BUTTON_SIZE + TURN_POSITION_GAP}px`,
+                [turnPosition.direction === "next" ? "left" : "right"]: `${OUTPUT_BUTTON_INSET}px`,
+                minWidth: OUTPUT_BUTTON_SIZE,
+                px: 0.5,
+                borderRadius: 1,
+                bgcolor: "background.paper",
+                color: "primary.main",
+                boxShadow: 2,
+                textAlign: "center",
+                whiteSpace: "nowrap",
+                pointerEvents: "none",
+              }}
+            >
+              {turnPosition.label}
+            </Typography>
+          ) : null}
+        </Box>
         <IconButton
           aria-label="Jump to latest output"
           disabled={!detail}

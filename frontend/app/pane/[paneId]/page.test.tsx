@@ -197,10 +197,8 @@ describe("PanePage", () => {
       });
     }
 
-    async function renderTurns() {
-      const fetch = vi.spyOn(api, "fetchPaneDetail").mockResolvedValue(
-        createPaneDetail({ output: "❯ a\n❯ b\n❯ c\n❯ d" })
-      );
+    async function renderTurns(output = "❯ a\n❯ b\n❯ c\n❯ d") {
+      const fetch = vi.spyOn(api, "fetchPaneDetail").mockResolvedValue(createPaneDetail({ output }));
       const view = renderPanePage();
       await advance(0);
       const region = screen.getByRole("region", { name: "Pane output" });
@@ -294,8 +292,8 @@ describe("PanePage", () => {
     });
 
     it.each([
-      { name: "moved turns", tops: [0, 50, 130, 230], scrollHeight: 500, direction: "next", expected: 130 },
-      { name: "a shorter range", tops: [0, 45, 80, 90], scrollHeight: 60, direction: "previous", expected: 45 },
+      { name: "moved turns", tops: [0, 50, 130, 230], scrollHeight: 500, direction: "next", expected: 50 },
+      { name: "a shorter range", tops: [0, 45, 80, 90], scrollHeight: 60, direction: "previous", expected: 0 },
     ] as const)("uses the updated output after polling returns $name", async ({ tops, scrollHeight, direction, expected }) => {
       const turns = await renderTurns();
       await advance(2900);
@@ -307,6 +305,92 @@ describe("PanePage", () => {
       Object.defineProperty(turns.region, "scrollHeight", { configurable: true, value: scrollHeight });
       turns.scrollTo(40);
       expect(turns[direction]()).toEqual([expected]);
+    });
+
+    it("selects every turn in order even when the last ones share a scroll position", async () => {
+      markerTops = Array.from({ length: 13 }, (_, i) => i * 100);
+      const { next, previous, region, scrollTo } = await renderTurns(
+        markerTops.map((_, i) => `❯ turn ${i + 1}`).join("\n")
+      );
+      Object.defineProperty(region, "scrollHeight", { configurable: true, value: 950 });
+      const status = screen.getByRole("status");
+      scrollTo(820);
+
+      expect(next()).toEqual([900]);
+      expect(status).toHaveTextContent("10/13");
+      expect(next()).toEqual([950]);
+      expect(status).toHaveTextContent("11/13");
+      scrollTo(950);
+      await advance(400);
+      for (const label of ["12/13", "13/13", "13/13"]) {
+        expect(next()).toEqual([]);
+        expect(status).toHaveTextContent(label);
+      }
+      await advance(400);
+      for (const label of ["12/13", "11/13"]) {
+        expect(previous()).toEqual([]);
+        expect(status).toHaveTextContent(label);
+      }
+      expect(previous()).toEqual([900]);
+      expect(status).toHaveTextContent("10/13");
+    });
+
+    it("shows the turn above the pressed button until one second after the last press", async () => {
+      const { next, previous } = await renderTurns();
+      const status = screen.getByRole("status");
+      expect(status).toBeEmptyDOMElement();
+
+      next();
+      expect(screen.getByText("2/4")).toHaveStyle({ left: "12px", bottom: "60px" });
+      await advance(900);
+      previous();
+      expect(screen.getByText("1/4")).toHaveStyle({ right: "12px", bottom: "60px" });
+      await advance(999);
+      expect(status).toHaveTextContent("1/4");
+      await advance(1);
+      expect(status).toBeEmptyDOMElement();
+
+      next();
+      expect(status).not.toBeEmptyDOMElement();
+      fireEvent.click(screen.getByRole("button", { name: "Jump to latest output" }));
+      expect(status).toBeEmptyDOMElement();
+    });
+
+    it("drops a settled selection only when the reader scrolls away", async () => {
+      markerTops = [0, 100, 600, 700];
+      const { next, previous, region, scrollTo } = await renderTurns();
+      const status = screen.getByRole("status");
+      next();
+      expect(next()).toEqual([500]);
+      scrollTo(500);
+      await advance(400);
+      fireEvent.pointerDown(region);
+      expect(next()).toEqual([]);
+      expect(status).toHaveTextContent("4/4");
+      expect(previous()).toEqual([]);
+      expect(status).toHaveTextContent("3/4");
+
+      // Returning to the same place does not bring the selection back: the bottom means 4/4 again.
+      fireEvent.wheel(region);
+      scrollTo(300);
+      scrollTo(500);
+      expect(previous()).toEqual([]);
+      expect(status).toHaveTextContent("3/4");
+      previous();
+      expect(status).toHaveTextContent("2/4");
+    });
+
+    it("keeps the selected turn when older turns leave the history", async () => {
+      const { fetch, next, scrollTo } = await renderTurns();
+      const status = screen.getByRole("status");
+      next();
+      next();
+      expect(status).toHaveTextContent("3/4");
+      scrollTo(200);
+      fetch.mockResolvedValue(createPaneDetail({ output: "❯ b\n❯ c\n❯ d" }));
+      await advance(3000);
+      next();
+      expect(status).toHaveTextContent("3/3");
     });
   });
 
