@@ -197,9 +197,9 @@ describe("PanePage", () => {
       });
     }
 
-    async function renderTurns(output = "❯ a\n❯ b\n❯ c\n❯ d") {
+    async function renderTurns(output = "❯ a\n❯ b\n❯ c\n❯ d", renderPage = renderPanePage) {
       const fetch = vi.spyOn(api, "fetchPaneDetail").mockResolvedValue(createPaneDetail({ output }));
-      const view = renderPanePage();
+      const view = renderPage();
       await advance(0);
       const region = screen.getByRole("region", { name: "Pane output" });
       Object.defineProperty(region, "scrollHeight", { configurable: true, value: 500 });
@@ -217,8 +217,14 @@ describe("PanePage", () => {
         region.scrollTop = top;
         fireEvent.scroll(region);
       }
+      function isActive(name: string) {
+        return screen.getByRole("button", { name }).getAttribute("aria-disabled") !== "true";
+      }
+      // The page loaded before the geometry above was in place.
+      scrollTo(0);
       return {
         fetch, region, scrollTo, view,
+        active: () => ({ next: isActive("Jump to next turn"), previous: isActive("Jump to previous turn") }),
         next: () => tap("Jump to next turn"),
         previous: () => tap("Jump to previous turn"),
       };
@@ -274,7 +280,7 @@ describe("PanePage", () => {
     });
 
     it("steps from the real position after switching panes", async () => {
-      const { fetch, next, region, scrollTo, view } = await renderTurns();
+      const { active, fetch, next, region, scrollTo, view } = await renderTurns();
       next();
       expect(next()).toEqual([200]);
       const { pane } = createPaneDetail();
@@ -287,13 +293,14 @@ describe("PanePage", () => {
       );
       await advance(0);
       expect(region).toHaveTextContent("❯ e");
+      expect(active()).toEqual({ next: true, previous: false });
       scrollTo(40);
       expect(next()).toEqual([100]);
     });
 
     it.each([
       { name: "moved turns", tops: [0, 50, 130, 230], scrollHeight: 500, direction: "next", expected: 50 },
-      { name: "a shorter range", tops: [0, 45, 80, 90], scrollHeight: 60, direction: "previous", expected: 0 },
+      { name: "a shorter range", tops: [0, 45, 80, 90], scrollHeight: 60, direction: "next", expected: 45 },
     ] as const)("uses the updated output after polling returns $name", async ({ tops, scrollHeight, direction, expected }) => {
       const turns = await renderTurns();
       await advance(2900);
@@ -309,7 +316,7 @@ describe("PanePage", () => {
 
     it("selects every turn in order even when the last ones share a scroll position", async () => {
       markerTops = Array.from({ length: 13 }, (_, i) => i * 100);
-      const { next, previous, region, scrollTo } = await renderTurns(
+      const { active, next, previous, region, scrollTo } = await renderTurns(
         markerTops.map((_, i) => `❯ turn ${i + 1}`).join("\n")
       );
       Object.defineProperty(region, "scrollHeight", { configurable: true, value: 950 });
@@ -322,9 +329,10 @@ describe("PanePage", () => {
       expect(status).toHaveTextContent("11/13");
       scrollTo(950);
       await advance(400);
-      for (const label of ["12/13", "13/13", "13/13"]) {
+      for (const [label, more] of [["12/13", true], ["13/13", false]] as const) {
         expect(next()).toEqual([]);
         expect(status).toHaveTextContent(label);
+        expect(active()).toEqual({ next: more, previous: true });
       }
       await advance(400);
       for (const label of ["12/13", "11/13"]) {
@@ -336,12 +344,13 @@ describe("PanePage", () => {
     });
 
     it("shows the turn above the pressed button until one second after the last press", async () => {
-      const { next, previous } = await renderTurns();
+      const { next, previous, scrollTo } = await renderTurns();
       const status = screen.getByRole("status");
       expect(status).toBeEmptyDOMElement();
 
       next();
       expect(screen.getByText("2/4")).toHaveStyle({ left: "12px", bottom: "60px" });
+      scrollTo(100);
       await advance(900);
       previous();
       expect(screen.getByText("1/4")).toHaveStyle({ right: "12px", bottom: "60px" });
@@ -391,6 +400,147 @@ describe("PanePage", () => {
       await advance(3000);
       next();
       expect(status).toHaveTextContent("3/3");
+    });
+
+    it("deactivates the button at each end, keeping its number for a second and the focus", async () => {
+      const { active, next, previous, scrollTo } = await renderTurns();
+      const status = screen.getByRole("status");
+      const ends = [
+        { name: "Jump to next turn", press: next, top: 300, label: "4/4", state: { next: false, previous: true } },
+        { name: "Jump to previous turn", press: previous, top: 0, label: "1/4", state: { next: true, previous: false } },
+      ];
+      for (const { name, press, top, label, state } of ends) {
+        const button = screen.getByRole("button", { name });
+        button.focus();
+        for (let i = 0; i < 3; i++) press();
+        scrollTo(top);
+        expect(active()).toEqual(state);
+        // A natively disabled button would lose the focus in a browser.
+        expect(button).toBeEnabled();
+        expect(button).toHaveFocus();
+
+        await advance(500);
+        expect(press()).toEqual([]);
+        await advance(499);
+        expect(status).toHaveTextContent(label);
+        await advance(1);
+        expect(status).toBeEmptyDOMElement();
+        expect(active()).toEqual(state);
+      }
+    });
+
+    it.each([
+      { place: "at the bottom", tops: [0, 100, 200, 300], top: 500, next: false, previous: true },
+      { place: "between turns", tops: [0, 100, 200, 300], top: 150, next: true, previous: true },
+      { place: "inside the latest turn", tops: [0, 100, 200, 300], top: 350, next: false, previous: true },
+      { place: "above the first turn", tops: [40, 100, 200, 300], top: 0, next: true, previous: false },
+      { place: "at the bottom with a single turn on screen", tops: [500], top: 500, next: false, previous: false },
+      { place: "at the bottom below a single turn", tops: [300], top: 500, next: false, previous: true },
+      { place: "above a single turn", tops: [300], top: 0, next: true, previous: false },
+    ])("activates only the directions with a turn when the reader is $place", async ({ tops, top, next, previous }) => {
+      markerTops = tops;
+      const turns = await renderTurns(tops.map((_, i) => `❯ turn ${i + 1}`).join("\n"));
+      turns.scrollTo(top);
+      expect(turns.active()).toEqual({ next, previous });
+    });
+
+    it("deactivates both buttons once a single turn is selected", async () => {
+      markerTops = [300];
+      const { active, previous, scrollTo } = await renderTurns("❯ only");
+      scrollTo(500);
+      expect(previous()).toEqual([300]);
+      expect(screen.getByRole("status")).toHaveTextContent("1/1");
+      expect(active()).toEqual({ next: false, previous: false });
+    });
+
+    it("reactivates the button when the reader leaves the end", async () => {
+      const { active, next, region, scrollTo } = await renderTurns();
+      for (let i = 0; i < 3; i++) next();
+      scrollTo(300);
+      await advance(400);
+      expect(active()).toEqual({ next: false, previous: true });
+      scrollTo(150);
+      expect(active()).toEqual({ next: true, previous: true });
+
+      // A touch stops the jump on its way, and no scroll event follows.
+      next();
+      next();
+      scrollTo(180);
+      expect(active()).toEqual({ next: false, previous: true });
+      fireEvent.pointerDown(region);
+      expect(active()).toEqual({ next: true, previous: true });
+    });
+
+    it("deactivates the next button on a jump to latest that does not scroll", async () => {
+      markerTops = [0, 100, 600, 700];
+      const { active, next, scrollTo } = await renderTurns();
+      next();
+      next();
+      scrollTo(500);
+      await advance(400);
+      expect(active()).toEqual({ next: true, previous: true });
+      fireEvent.click(screen.getByRole("button", { name: "Jump to latest output" }));
+      expect(active()).toEqual({ next: false, previous: true });
+    });
+
+    it.each([
+      {
+        change: "a new turn follows the latest", presses: 3, top: 300,
+        output: "❯ a\n❯ b\n❯ c\n❯ d\n❯ e", tops: [0, 100, 200, 300, 400],
+        before: { next: false, previous: true }, after: { next: true, previous: true },
+      },
+      {
+        change: "the selected turn becomes the first", presses: 1, top: 100,
+        output: "❯ b\n❯ c\n❯ d", tops: [100, 200, 300],
+        before: { next: true, previous: true }, after: { next: true, previous: false },
+      },
+    ])("updates the buttons when polling finds that $change", async ({ presses, top, output, tops, before, after }) => {
+      const { active, fetch, next, scrollTo } = await renderTurns();
+      for (let i = 0; i < presses; i++) next();
+      scrollTo(top);
+      expect(active()).toEqual(before);
+      markerTops = tops;
+      fetch.mockResolvedValue(createPaneDetail({ output }));
+      await advance(3000);
+      expect(active()).toEqual(after);
+    });
+
+    it("updates the buttons when the output is resized", async () => {
+      let resize = () => {};
+      vi.stubGlobal("ResizeObserver", class {
+        constructor(callback: () => void) { resize = callback; }
+        observe() {}
+        disconnect() {}
+      });
+      try {
+        const { active, scrollTo } = await renderTurns();
+        scrollTo(150);
+        expect(active()).toEqual({ next: true, previous: true });
+        markerTops = [0, 20, 40, 60];
+        act(() => resize());
+        expect(active()).toEqual({ next: false, previous: true });
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+
+    it("re-renders on scroll only when a button changes", async () => {
+      const onRender = vi.fn();
+      const { active, scrollTo } = await renderTurns(undefined, () => render(
+        <Profiler id="pane" onRender={onRender}>
+          <DashboardThemeProvider>
+            <PanePage />
+          </DashboardThemeProvider>
+        </Profiler>
+      ));
+      // React may render once more before it starts skipping identical state updates.
+      for (const top of [150, 155, 160]) scrollTo(top);
+      onRender.mockClear();
+      for (const top of [170, 180, 250]) scrollTo(top);
+      expect(onRender).not.toHaveBeenCalled();
+      scrollTo(350);
+      expect(onRender).toHaveBeenCalled();
+      expect(active()).toEqual({ next: false, previous: true });
     });
   });
 

@@ -24,9 +24,9 @@ it("steps one turn at a time from the selected turn and stops at the ends", () =
   const at = (selected: number) => ({ selected, scrollTop: 200, maximum: 200 });
   expect(selectTurn(positions, at(1), "next")).toBe(2);
   expect(selectTurn(positions, at(2), "next")).toBe(3);
-  expect(selectTurn(positions, at(3), "next")).toBe(3);
+  expect(selectTurn(positions, at(3), "next")).toBeNull();
   expect(selectTurn(positions, at(3), "previous")).toBe(2);
-  expect(selectTurn(positions, at(0), "previous")).toBe(0);
+  expect(selectTurn(positions, at(0), "previous")).toBeNull();
 });
 
 it.each([
