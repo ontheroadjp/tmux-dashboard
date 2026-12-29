@@ -99,3 +99,18 @@ impact: ビルドから本番フロントエンドを再起動するまでの約
 preventable_by: hook
 improvement: `scripts/test.sh` のビルドを本番と別の出力先で行う。
 status: open
+
+### 2026-12-29-01 期限切れのスクロール先が後のスクロールで復活する実装を commit した
+date: 2026-12-29
+agent: container task-worker
+workflow: task
+step: task Phase 1 Step 3.2
+issue_pr: #153
+category: other
+detected_by: self
+what_happened: ターン移動の記録の期限をタップ時だけ判定し、`scroll` イベントでは期限切れの記録も更新していた。移動が終わった後の別のスクロールで古い移動先が再び有効になる状態で、最初の実装を commit した。commit 後の差分の見直しで発見し、失敗するテストを追加してから修正した。
+root_cause: 不明
+impact: 追加の修正 commit 1 件。push 前に解消した。
+preventable_by: none
+improvement: 期限付きの状態は、更新する処理でも期限を判定し、期限切れ後の更新をテストに含める。
+status: open
