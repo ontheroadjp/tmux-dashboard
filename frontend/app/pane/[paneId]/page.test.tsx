@@ -147,6 +147,45 @@ describe("PanePage", () => {
     expect(pushMock).toHaveBeenCalledWith("/");
   });
 
+  it("steps through current turn markers without changing linked output", async () => {
+    vi.spyOn(api, "fetchSession").mockResolvedValue({ authenticated: true, user: "alice" });
+    const text = "❯ first\nhttps://host/guide\n❯ second\n❯ third";
+    const fetch = vi.spyOn(api, "fetchPaneDetail").mockResolvedValue(
+      createPaneDetail({ output_ansi: "\x1b[32m" + text })
+    );
+    renderPanePage();
+    const region = await screen.findByRole("region", { name: "Pane output" });
+    await waitFor(() => expect(region.textContent).toBe(text));
+    expect(within(region).getByRole("link")).toHaveAttribute("href", "https://host/guide");
+    const next = screen.getByRole("button", { name: "Jump to next turn" });
+    const previous = screen.getByRole("button", { name: "Jump to previous turn" });
+    expect(next).toHaveStyle({ left: "12px", bottom: "12px" });
+    expect(previous).toHaveStyle({ right: "12px", bottom: "12px" });
+    const markers = region.querySelectorAll("[data-turn-marker]");
+    expect(markers).toHaveLength(3);
+    Object.defineProperty(region, "scrollHeight", { value: 500 });
+    markers.forEach((marker, i) => {
+      vi.spyOn(marker, "getBoundingClientRect").mockImplementation(() =>
+        new DOMRect(0, 68 + i * 100 - region.scrollTop));
+    });
+    scrollToMock.mockImplementation(({ top }) => { region.scrollTop = top; });
+    fireEvent.click(next);
+    expect(region.scrollTop).toBe(100);
+    fireEvent.click(next);
+    expect(region.scrollTop).toBe(200);
+    fireEvent.click(previous);
+    expect(region.scrollTop).toBe(100);
+    fetch.mockResolvedValue(createPaneDetail({ output: "no turns", output_ansi: undefined }));
+    setVisibilityState("hidden");
+    fireEvent(document, new Event("visibilitychange"));
+    setVisibilityState("visible");
+    fireEvent(document, new Event("visibilitychange"));
+    await waitFor(() => expect(region.textContent).toBe("no turns"));
+    expect(region.querySelector("[data-turn-marker]")).toBeNull();
+    expect(next).toBeDisabled();
+    expect(previous).toBeDisabled();
+  });
+
   it("renders ANSI colored output, plain output, and floating controls without calling fetchSnapshot", async () => {
     const user = userEvent.setup();
     vi.spyOn(api, "fetchSession").mockResolvedValue({ authenticated: true, user: "alice" });

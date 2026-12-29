@@ -213,6 +213,8 @@ def test_capture_pane_output_trims_trailing_blank_lines_for_plain_and_color(monk
     from subprocess import CompletedProcess
 
     def fake_run(command, **_kwargs):
+        assert [command[i + 1] for i, arg in enumerate(command) if arg == "-S"] == ["-400", "-400"]
+        assert "-J" in command
         if "-e" in command:
             stdout = "\x1b[32m[18:20 ~ ]$\x1b[39m\n\x1b[0m\n" + ("\n" * 50)
         else:
@@ -657,6 +659,19 @@ def test_collect_pane_detail_reads_wrapped_and_full_lines_on_real_tmux(isolated_
     assert "output_ansi" not in detail
     assert detail["output_soft_wraps"] == [0]
     assert detail["output_full_lines"] == [2]
+
+
+def test_capture_pane_output_includes_over_200_history_lines(isolated_tmux: Callable) -> None:
+    created = isolated_tmux([
+        "new-session", "-d", "-y", "10", "-P", "-F", "#{pane_id}",
+        "sh -c 'seq 1 350; echo DONE; cat'",
+    ])
+    assert created["ok"] is True, created
+    pane = str(created["stdout"])
+    _wait_until(lambda: "DONE" in _capture_pane_output(pane).text, "history to fill")
+    assert _capture_pane_output(pane, color=True).text.splitlines() == [
+        *map(str, range(1, 351)), "DONE",
+    ]
 
 
 def test_collect_pane_detail_captures_ansi_and_missing_pane_on_real_tmux(isolated_tmux):
