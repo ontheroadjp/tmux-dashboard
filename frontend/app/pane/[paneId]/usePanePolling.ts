@@ -32,7 +32,6 @@ type UsePanePollingOptions = {
   pollingPaused: boolean;
   drawerOpen: boolean;
   onUnauthorized: () => void;
-  onSelectionChange?: () => void;
 };
 
 export type PanePolling = ReturnType<typeof usePanePolling>;
@@ -43,7 +42,6 @@ export function usePanePolling({
   pollingPaused,
   drawerOpen,
   onUnauthorized,
-  onSelectionChange,
 }: UsePanePollingOptions) {
   const [selection, setSelection] = useState<PaneSelection>({ paneId: paneIdParam });
   const [detail, setDetail] = useState<PaneDetail | null>(null);
@@ -116,10 +114,9 @@ export function usePanePolling({
   const selectPane = useCallback((paneId: string) => {
     if (selectedPaneRef.current.paneId !== paneId) {
       selectedPaneRef.current = { paneId };
-      onSelectionChange?.();
     }
     setSelection(selectedPaneRef.current);
-  }, [onSelectionChange]);
+  }, []);
 
   const load = useCallback(async (targetPaneId: string) => {
     if (!targetPaneId) {
@@ -278,6 +275,7 @@ export function usePanePolling({
 
   return {
     detail,
+    selection,
     loadedSelection,
     sessionWindows,
     dashboardWindows,
