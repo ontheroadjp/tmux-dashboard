@@ -114,6 +114,87 @@ def test_collect_pane_detail_returns_none_when_tmux_has_no_target(monkeypatch):
     assert collect_pane_detail("%404") is None
 
 
+TARGET_PANE_ROW = "dev\t1\t@1\t3\teditor\t1\t%2\t1\t0\t202\tpython\t/work\tapi"
+OTHER_PANE_ROW = "dev\t1\t@1\t3\teditor\t1\t%1\t0\t1\t101\tzsh\t/other\tshell"
+
+
+def _stub_pane_commands(monkeypatch, pane_rows: list[str], snapshot_panes: str = "") -> list[list[str]]:
+    commands = []
+
+    def fake_run(args):
+        commands.append(args)
+        if args[0] == "ps":
+            return f"{args[2]} 10 alice 01:23 python app.py token=secret123"
+        if args[1] == "list-sessions":
+            return "$1\tdev\t1\t1"
+        if args[1] == "list-windows":
+            return "dev\t@1\t3\teditor\t1\t2"
+        if args[1] == "list-panes":
+            return snapshot_panes if "-a" in args else "\n".join(pane_rows)
+        raise AssertionError(f"unexpected command: {args}")
+
+    monkeypatch.setattr("tmux_dashboard.collectors.shutil.which", lambda _name: "/usr/bin/tmux")
+    monkeypatch.setattr("tmux_dashboard.collectors._run_command", fake_run)
+    monkeypatch.setattr(
+        "tmux_dashboard.collectors._capture_pane_output", lambda *_args, **_kwargs: PaneCapture("hello\n")
+    )
+    return commands
+
+
+TARGET_PANE_DETAIL = {
+    "session": {"name": "dev", "attached": True},
+    "window": {"id": "@1", "index": 3, "name": "editor", "active": True},
+    "pane": {
+        "id": "%2",
+        "index": 1,
+        "active": False,
+        "pid": "202",
+        "current_command": "python",
+        "current_path": "/work",
+        "title": "api",
+        "process": {
+            "pid": "202",
+            "ppid": "10",
+            "user": "alice",
+            "elapsed": "01:23",
+            "command": "python app.py token=[REDACTED]",
+        },
+    },
+    "output": "hello\n",
+}
+
+
+@pytest.mark.parametrize(
+    "pane_rows",
+    [
+        [TARGET_PANE_ROW, OTHER_PANE_ROW],
+        [OTHER_PANE_ROW, TARGET_PANE_ROW],
+        ["dev\t1\t@1", TARGET_PANE_ROW],
+        ["dev\t1\t@1\tbad\teditor\t1\t%2\t1\t0\t999\tzsh\t/work\tapi", TARGET_PANE_ROW],
+        ["dev\t1\t@1\t3\teditor\t1\t%2\tbad\t0\t999\tzsh\t/work\tapi", TARGET_PANE_ROW],
+    ],
+    ids=["first-row", "after-other-pane", "after-short-row", "after-bad-window-index", "after-bad-pane-index"],
+)
+def test_collect_pane_detail_finds_target_row_without_full_snapshot(monkeypatch, pane_rows):
+    commands = _stub_pane_commands(monkeypatch, pane_rows)
+
+    assert collect_pane_detail("%2") == TARGET_PANE_DETAIL
+    assert [command[:3] for command in commands] == [["tmux", "list-panes", "-t"], ["ps", "-p", "202"]]
+
+
+@pytest.mark.parametrize(
+    "pane_rows",
+    [[], [OTHER_PANE_ROW], ["dev\t1\t@1\t3\teditor\t1\t%2\tbad\t0\t999\tzsh\t/work\tapi"]],
+    ids=["empty", "no-match", "unusable-match"],
+)
+def test_collect_pane_detail_falls_back_to_snapshot_without_usable_row(monkeypatch, pane_rows):
+    _stub_pane_commands(monkeypatch, pane_rows, "dev\t@1\t%2\t1\t0\t202\tpython\t/work\tapi")
+    assert collect_pane_detail("%2") == TARGET_PANE_DETAIL
+
+    _stub_pane_commands(monkeypatch, pane_rows, "dev\t@1\t%1\t0\t1\t101\tzsh\t/other\tshell")
+    assert collect_pane_detail("%2") is None
+
+
 def test_collect_pane_detail_includes_ansi_only_when_enabled(monkeypatch):
     from subprocess import CompletedProcess
 
@@ -659,6 +740,27 @@ def test_collect_pane_detail_reads_wrapped_and_full_lines_on_real_tmux(isolated_
     assert "output_ansi" not in detail
     assert detail["output_soft_wraps"] == [0]
     assert detail["output_full_lines"] == [2]
+
+
+def test_collect_pane_detail_reads_second_pane_without_snapshot_on_real_tmux(isolated_tmux, monkeypatch):
+    created = isolated_tmux(["new-session", "-d", "-s", "split", "-P", "-F", "#{pane_id}"])
+    assert created["ok"] is True, created
+    split = isolated_tmux(["split-window", "-t", "=split:", "-P", "-F", "#{pane_id}\t#{pane_index}\t#{pane_pid}"])
+    assert split["ok"] is True, split
+    pane_id, pane_index, pane_pid = str(split["stdout"]).split("\t")
+    monkeypatch.setattr(
+        "tmux_dashboard.collectors.collect_tmux_state",
+        lambda: pytest.fail("full snapshot should not be collected"),
+    )
+
+    detail = collect_pane_detail(pane_id)
+
+    assert detail is not None
+    assert detail["session"]["name"] == "split"
+    assert detail["pane"]["id"] == pane_id
+    assert detail["pane"]["index"] == int(pane_index)
+    assert detail["pane"]["pid"] == pane_pid
+    assert detail["pane"]["process"]["pid"] == pane_pid
 
 
 def test_capture_pane_output_includes_over_200_history_lines(isolated_tmux: Callable) -> None:
