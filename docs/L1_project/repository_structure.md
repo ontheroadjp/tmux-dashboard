@@ -32,7 +32,7 @@
 | `backend/tmux_dashboard/config.py` | env file 読込と typed config | `backend/tmux_dashboard/config.py:21-120` |
 | `backend/tmux_dashboard/auth.py` | token 発行・検証と login rate limit | `backend/tmux_dashboard/auth.py:12-55` |
 | `backend/tmux_dashboard/routes.py` | HTTP endpoint と認証境界 | `backend/tmux_dashboard/routes.py:90-239` |
-| `backend/tmux_dashboard/collectors.py` | tmux、ps、lsof の read 処理 | `backend/tmux_dashboard/collectors.py:26-577` |
+| `backend/tmux_dashboard/collectors.py` | tmux、ps、lsof の read 処理 | `backend/tmux_dashboard/collectors.py:26-575` |
 | `backend/tmux_dashboard/directories.py` | 読み取り専用ディレクトリ一覧取得とエラーサニタイズ | `backend/tmux_dashboard/directories.py:1-88` |
 | `backend/tmux_dashboard/actions.py` | tmux write 操作の dispatch | `backend/tmux_dashboard/actions.py:9-163` |
 | `backend/tests/` | route、action、collector、directories の pytest | `backend/tests/test_app.py`, `backend/tests/test_actions.py`, `backend/tests/test_collectors.py`, `backend/tests/test_directories.py` |
