@@ -12,7 +12,7 @@
 - 選択中のペイン ID（`actionPaneId`）、キーを送信できるペイン ID（`sendPaneId`、送信できない間は `null`）、`fetchPaneDetail` から取得した許可アクション集合（`allowed`）、セッション内のウィンドウ一覧（`sessionWindows`）、専用セッションのウィンドウ・ペイン一覧（`dashboardWindows`）、他セッション一覧（`otherSessions`）、snapshot の全セッション（`snapshotSessions`、未取得時は `null`）を提供する。
 
 ## 動作の概要と主要な判定ロジック・フロー
-- `paneIdParam` が変化すると `selectPane(paneIdParam)` で `selectedPaneRef` と `selection` を同じ選択オブジェクトに更新し、選択が変わった場合のみ新しいオブジェクトを作って `onSelectionChange` を呼び出す。
+- `paneIdParam` が変化すると `selectPane(paneIdParam)` で `selectedPaneRef` と `selection` を同じ選択オブジェクトに更新し、選択が変わった場合のみ新しいオブジェクトを作る。`selection` も返し、`usePaneInput` がその変化を見てフォローアップと各ダイアログを閉じる。
 - `sendPaneId` は、`loadedSelection` が `selection` と同じオブジェクトで、`detail.pane.id` が選択中の ID と一致し、`send_keys` が許可されている場合だけ ID になる。オブジェクトで照合するため、元のペインに戻った場合も、新しい読み込みが成功するまで `null` になる。
 - `load(targetPaneId)` は `fetchPaneDetail(targetPaneId)` のみを呼び出し、`selectedPaneRef.current` と `nextLoadRef` / `appliedLoadRef` を照合して古い応答を破棄する。`allowedActions` は `paneDetail.allowed_actions ?? []` から更新する。
 - `drawerOpen && isAuthenticated && currentSessionName` が成立したとき、`fetchSessionWindows(currentSessionName)` をオンデマンド実行し、`windowsLoadRef` とキャンセルフラグでレース制御する。取得開始時に `snapshotSessions` を `null` に戻し、古い snapshot で新しいペインを終了済みと誤判定しないようにする。閉じるアニメーション中の表示を保つため、閉じるときには戻さない。
@@ -24,7 +24,7 @@
 ## 統合ポイント
 - 呼び出し元: `frontend/app/pane/[paneId]/page.tsx`
 - 呼び出し先: `frontend/lib/api.ts`（`fetchPaneDetail`, `fetchSessionWindows`, `fetchSnapshot`）、`frontend/lib/pinned-panes.ts`（`loadPinnedPanes`）、`frontend/lib/useDocumentVisibility.ts`（`useDocumentVisibility`）
-- 公開型: `PaneTab`, `PaneSelection`, `WindowTab`
+- 公開型: `PaneTab`, `PaneSelection`, `WindowTab`, `PanePolling`
 
 ## 根拠コード
 - `frontend/app/pane/[paneId]/usePanePolling.ts:1-295`

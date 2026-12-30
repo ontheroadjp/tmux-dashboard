@@ -4,11 +4,12 @@
 
 ## 目的・役割
 - 認証状態の初期化および未認証化は `useAuthSession` に、ペイン詳細の定期取得・ドロワー開放時のセッション内ウィンドウ一覧オンデマンド取得および選択・レース制御は `usePanePolling` に委譲する（`drawerOpen: sidebarOpen` を渡す）。
-- 端末出力の描画（ANSI カラー・パレット既定色・プレーンテキスト・URL のリンク・空出力）、フローティング操作ボタン、送信後フォローアップ操作（`Send Enter` / `Cancel` / `Close`）を統合し、入力フッターは `PaneInputPanel`、ウィンドウ・ペイン切り替えサイドバーは `PaneSwitcherDrawer`、コマンドプリセット編集・挿入は `CommandDialog`、GUI ディレクトリ移動は `DirectoryPickerDialog`、出力の選択・コピーは `OutputTextDialog` へ委譲する。
+- 端末出力の描画（ANSI カラー・プレーンテキスト・URL のリンク・ターンの帯・空出力）は `TerminalOutput`、ターンの選択・移動とスクロール追跡は `useTurnNavigation`、下書き・送信・フォローアップ・キーパッド・`cd` の確定は `usePaneInput` に委譲する。
+- フローティング操作ボタンと送信後フォローアップ操作（`Send Enter` / `Cancel` / `Close`）を配置し、入力フッターは `PaneInputPanel`、ウィンドウ・ペイン切り替えサイドバーは `PaneSwitcherDrawer`、コマンドプリセット編集・挿入は `CommandDialog`、GUI ディレクトリ移動は `DirectoryPickerDialog`、出力の選択・コピーは `OutputTextDialog` へ委譲する。
 
 ## 動作の概要と主要な判定ロジック・フロー
 - 出力はビューポート全幅の領域で独立してスクロールする。ペインを開くと最初に取得した出力の末尾を `scrollToLatest("instant")` で表示し、以降の定期取得では位置を戻さない。最新出力ボタン・空送信・フォローアップ表示時は `scrollToLatest()` を共通利用する。
-- キーの送信可否と送信先は `usePanePolling` が導出する `sendPaneId` だけで決める。`onSendKeys`・`finishInput`・`onSendEscape`・`handleKeypadItemPress` は `sendKeys` を通して送信し、`sendKeys` と `handleConfirmDirectory` は送信の直前に、現在の選択が読み込み済みの選択と同じことを確かめる。`actionPaneId` は選択中のペイン ID で、サイドバーとフォローアップの表示に使う。
+- キーの送信可否と送信先は `usePanePolling` が導出する `sendPaneId` だけで決める。`usePaneInput` の `submitDraft`・`finishInput`・`sendEscape`・`pressKeypadItem` は `sendKeys` を通して送信し、`sendKeys` と `confirmDirectory` は送信の直前に、現在の選択が読み込み済みの選択と同じことを確かめる。`actionPaneId` は選択中のペイン ID で、サイドバーとフォローアップの表示に使う。
 - 出力の上端左の丸型ボタンで `PaneSwitcherDrawer` を開き、上端右から2番目の丸型 `cd` ボタン（`sendPaneId` があり、かつ `isRecognizedShell(detail.pane.current_command)` が真のシェルペインのみ表示）で `DirectoryPickerDialog` を開く。上端右端の丸型ボタンは、押した時点の出力を `parseTerminalColors` で文字だけにして `OutputTextDialog` へ渡す。下端中央の丸型ボタンで最新出力へ移動する。サイドバーのボタンは、トップページへのリンクに常に到達できるよう `detail` 未取得時も有効にする。サイドバーからの `Create New Pane` 押下時は `postAction("create_dashboard_pane", {})` を実行して新規ペインへ遷移し、`PANE_LIMIT_EXCEEDED` 等のエラー時は `createPaneError` をサイドバー内に表示する。
 - サイドバーを開くときに `loadPinnedPanes()` でピンを読み込み、`handleTogglePin` で切り替えて `savePinnedPanes()` で保存する。
 - `DirectoryPickerDialog` で Confirm を押下すると、`send_keys` 経由で `C-u` → `["-l", buildCdCommand(targetPath)]` → `Enter` を順に即時送信し、ダイアログを閉じて `refreshPane(targetPaneId, true)` で出力を更新する。3回の送信は、途中で選択が変わっても確定時のペインに行う。ペイン切替時はダイアログを閉じる。
@@ -19,13 +20,13 @@
 - テーマはルートレイアウト（`DashboardThemeProvider`）から継承する。
 
 ## 統合ポイント
-- 依存フック: `frontend/lib/useAuthSession.ts`, `frontend/app/pane/[paneId]/usePanePolling.ts`
-- 子コンポーネント: `frontend/app/pane/[paneId]/PaneInputPanel.tsx`, `frontend/app/pane/[paneId]/PaneSwitcherDrawer.tsx`, `frontend/app/pane/[paneId]/CommandDialog.tsx`, `frontend/app/pane/[paneId]/DirectoryPickerDialog.tsx`, `frontend/app/pane/[paneId]/OutputTextDialog.tsx`
-- 依存ライブラリ: `frontend/lib/api.ts`（`postAction`）, `frontend/lib/shell.ts`（`isRecognizedShell`, `buildCdCommand`）, `frontend/lib/pinned-panes.ts`（`loadPinnedPanes`, `savePinnedPanes`, `togglePinnedPane`）, `frontend/lib/terminal-colors.ts`（`parseTerminalColors`, `terminalDefaults`）, `frontend/lib/terminal-links.ts`（`linkifyTerminalText`）
+- 依存フック: `frontend/lib/useAuthSession.ts`, `frontend/app/pane/[paneId]/usePanePolling.ts`, `frontend/app/pane/[paneId]/useTurnNavigation.ts`, `frontend/app/pane/[paneId]/usePaneInput.ts`
+- 子コンポーネント: `frontend/app/pane/[paneId]/TerminalOutput.tsx`, `frontend/app/pane/[paneId]/PaneInputPanel.tsx`, `frontend/app/pane/[paneId]/PaneSwitcherDrawer.tsx`, `frontend/app/pane/[paneId]/CommandDialog.tsx`, `frontend/app/pane/[paneId]/DirectoryPickerDialog.tsx`, `frontend/app/pane/[paneId]/OutputTextDialog.tsx`
+- 依存ライブラリ: `frontend/lib/api.ts`（`postAction`）, `frontend/lib/shell.ts`（`isRecognizedShell`）, `frontend/lib/pinned-panes.ts`（`loadPinnedPanes`, `savePinnedPanes`, `togglePinnedPane`）, `frontend/lib/terminal-colors.ts`（`parseTerminalColors`, `terminalDefaults`）
 - テスト: `frontend/app/pane/[paneId]/page.test.tsx`, `frontend/app/pane/[paneId]/CommandDialog.test.tsx`, `frontend/app/pane/[paneId]/DirectoryPickerDialog.test.tsx`
 
 ## 根拠コード
-- `frontend/app/pane/[paneId]/page.tsx:1-859`
+- `frontend/app/pane/[paneId]/page.tsx:1-479`
 
 ## 変更履歴（git log より自動生成）
 
