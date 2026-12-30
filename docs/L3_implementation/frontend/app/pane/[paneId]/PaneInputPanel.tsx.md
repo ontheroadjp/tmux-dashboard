@@ -7,7 +7,7 @@
 - `expanded` に応じて `#pane-input` 領域を CSS Grid トランジションで開閉し（閉じている間は `inert`）、`keys` テキスト入力欄、`Send Key` / `Clear` / `ESC` 操作を提供する。
 
 ## 動作の概要と主要な判定ロジック・フロー
-- `canSendKeys`（`allowed.has("send_keys") && !busy`）が `false` の場合、展開領域内の `Send Key` / `Clear` / `ESC` ボタンを無効化する。フッター上部の 3 ボタンは `hasDetail` が `false` の場合に無効化し、「キーパッド」は `keypadDisabled` でも無効化する。
+- `canSendKeys`（`sendPaneId !== null && !busy`）が `false` の場合、展開領域内の `Send Key` / `ESC` ボタンを無効化する。`Clear` は下書きを消すだけで送信しないため、無効化しない。フッター上部の 3 ボタンは `hasDetail` が `false` の場合に無効化し、「キーパッド」は `keypadDisabled` でも無効化する。
 - フッター上部の 3 ボタンと `Send Key` / `Clear` / `ESC` は `footerButtonSx` を共有し、高さを 50px にそろえる。
 - `TextField` のフォーカス・ブラー状態を `onKeysFocusChange` で親へ通知し、入力中の自動ポーリング抑止と連動する。
 - `prefers-reduced-motion: reduce` 環境では開閉アニメーションを無効化する。
