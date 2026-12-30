@@ -114,3 +114,18 @@ impact: 追加の修正 commit 1 件。push 前に解消した。
 preventable_by: none
 improvement: 期限付きの状態は、更新する処理でも期限を判定し、期限切れ後の更新をテストに含める。
 status: open
+
+### 2026-12-31-064730439 ツールキット更新を main 上でコミットしようとした
+date: 2026-12-31
+agent: 親
+workflow: work
+step: work Phase 1 G-1
+issue_pr: #159
+category: wrong_branch_or_git_state
+detected_by: hook
+what_happened: 作業再開に先立ち AGENTS.md を個別にコミットする際、main 上で git commit を試み、フックが拒否した。
+root_cause: 文脈不足
+impact: main に変更は入らず、専用ブランチを作成してコミットと push を行った。
+preventable_by: doc
+improvement: AGENTS.md のリポジトリ制約に main への反映は PR 経由であることを明記する。
+status: open
