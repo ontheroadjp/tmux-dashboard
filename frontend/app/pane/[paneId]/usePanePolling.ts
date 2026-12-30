@@ -35,6 +35,8 @@ type UsePanePollingOptions = {
   onSelectionChange?: () => void;
 };
 
+export type PanePolling = ReturnType<typeof usePanePolling>;
+
 export function usePanePolling({
   paneIdParam,
   isAuthenticated,
