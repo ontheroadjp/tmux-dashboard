@@ -6,7 +6,7 @@
 
 起動時に確定した `AppConfig` から、ペイン詳細取得にはカラーモードと Alacritty 設定パス、専用ペイン作成にはセッション設定を渡す。配色ファイルの内容はペイン詳細取得時に読み込む。
 
-根拠: `backend/tmux_dashboard/app.py:19-40`, `backend/tmux_dashboard/collectors.py:537-560`
+根拠: `backend/tmux_dashboard/app.py:19-40`, `backend/tmux_dashboard/collectors.py:536-559`
 
 ### Configuration
 
@@ -40,7 +40,7 @@ token payload は `{"sub": user}` で、itsdangerous の timed serializer が署
 - 単一セッション向けの軽量一覧収集 `collect_session_windows()` は `tmux list-windows -t =<session>` と `tmux list-panes -s -t =<session>` のみを実行し、network 収集やペイン毎の `ps` を行わない。根拠: `backend/tmux_dashboard/collectors.py:223-302`
 - `collect_tmux_state()` は有効な全 pane PID をまとめて最大 1 回の `ps -p <pid1,pid2,...>` 呼び出しで補完し、sensitive text を `[REDACTED]` へ置換する。根拠: `backend/tmux_dashboard/collectors.py:11-109`, `backend/tmux_dashboard/collectors.py:193-212`
 - `lsof` と `ps` から listening server、SSH connection、tunnel 候補を取得する。根拠: `backend/tmux_dashboard/collectors.py:304-354`
-- pane detail は direct metadata lookup を試し、失敗時は snapshot search へ fallback する。表示中の画面と最大 400 行の履歴（`-S -400`）を 1 回の tmux 呼び出しで取得し、末尾に続く空行（空白文字・ANSI CSI シーケンスのみの行）を除去して返す。`plain` 以外では `-e` 付きで取得し、ANSI CSI シーケンスを含めば `output_ansi` だけを、含まなければ OSC シーケンスと SO/SI を除いた `output` だけを返す。`alacritty` では読み取り専用で取得した配色を追加する。同じ tmux 呼び出しで `capture-pane -J` の結果とペイン幅も取得し、ターミナルが折り返した行の番号を `output_soft_wraps`、折り返しではなく右端ちょうどで終わる行の番号を `output_full_lines` で返す。2 つの capture が一致しない場合は、どちらも返さない。根拠: `backend/tmux_dashboard/collectors.py:26-30`, `backend/tmux_dashboard/collectors.py:357-446`, `backend/tmux_dashboard/collectors.py:539-577`
+- pane detail は `tmux list-panes -t <pane_id>` が返すウィンドウ内の全行から、対象 ID の有効な行を探し、そのペインの PID だけを `ps` で補完する。有効な行がなければ snapshot search へ fallback する。表示中の画面と最大 400 行の履歴（`-S -400`）を 1 回の tmux 呼び出しで取得し、末尾に続く空行（空白文字・ANSI CSI シーケンスのみの行）を除去して返す。`plain` 以外では `-e` 付きで取得し、ANSI CSI シーケンスを含めば `output_ansi` だけを、含まなければ OSC シーケンスと SO/SI を除いた `output` だけを返す。`alacritty` では読み取り専用で取得した配色を追加する。同じ tmux 呼び出しで `capture-pane -J` の結果とペイン幅も取得し、ターミナルが折り返した行の番号を `output_soft_wraps`、折り返しではなく右端ちょうどで終わる行の番号を `output_full_lines` で返す。2 つの capture が一致しない場合は、どちらも返さない。根拠: `backend/tmux_dashboard/collectors.py:26-30`, `backend/tmux_dashboard/collectors.py:355-504`, `backend/tmux_dashboard/collectors.py:536-575`
 - `GET /api/directories` は `list_directories()` により認証済み利用者へ指定パスのサブディレクトリ一覧のみ（ソート済み、`include_hidden` で隠しディレクトリ切替、`/` まで上位移動可、エラーは固定コードへサニタイズ）を返す。根拠: `backend/tmux_dashboard/directories.py:1-88`, `backend/tmux_dashboard/routes.py:200-209`
 
 ### Conditional Polling

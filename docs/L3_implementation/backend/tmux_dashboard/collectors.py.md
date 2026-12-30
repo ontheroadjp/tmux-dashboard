@@ -8,7 +8,7 @@ tmux セッション・ウィンドウ・ペイン情報、ネットワーク状
 - `_ps_details_map(pids)` / `_ps_details(pid)`: `_normalize_pid` で ASCII 数字かつ正の PID のみに正規化・重複排除し、`ps -p <pid1,pid2,...> -o pid=,ppid=,user=,etime=,command=`（Linux/macOS 両対応）を 1 回実行して各行を `_parse_ps_line` でパース・`_mask_sensitive_text` でマスクする。`_ps_details(pid)` は単一ペイン向け（`_collect_pane_meta`）のラッパーとして `_ps_details_map` を再利用する。
 - `collect_session_windows(session_name)`: 単一セッション向けに `tmux list-windows -t =<session_name>` と `tmux list-panes -s -t =<session_name>` のみを実行し、ネットワーク収集・他セッション収集・ペイン毎の `_ps_details` 呼び出しを行わずにウィンドウ・ペイン一覧を返す（未存在時は `None`）。
 - `collect_network_state()`: `lsof` と `ps -axo` から待ち受けポート・SSH 接続・SSH トンネルを収集する。
-- `collect_pane_detail(pane_id)`: tmux を 1 回だけ呼び出し、`output` と `output_ansi` のどちらか一方を返す。色付き取得が有効な場合は `-e` を付け、結果に ANSI CSI シーケンスがあれば `output_ansi` に、なければ `output` に設定する。拡張カラーで配色を読み込めた場合は、色指定のない出力にも適用できるよう `output_palette` を返す。`_capture_pane_output` は `_trim_trailing_blank_lines` / `_is_blank_output_line` により、プレーン出力・ANSI 出力の双方から末尾に続く空行（空白文字および ANSI CSI シーケンスのみの行）を除去する（途中の空行と最終非空行の末尾改行は保持、全空行は `""`）。
+- `collect_pane_detail(pane_id)`: ペイン出力は tmux を 1 回だけ呼び出して取得し、`output` と `output_ansi` のどちらか一方を返す。色付き取得が有効な場合は `-e` を付け、結果に ANSI CSI シーケンスがあれば `output_ansi` に、なければ `output` に設定する。拡張カラーで配色を読み込めた場合は、色指定のない出力にも適用できるよう `output_palette` を返す。`_capture_pane_output` は `_trim_trailing_blank_lines` / `_is_blank_output_line` により、プレーン出力・ANSI 出力の双方から末尾に続く空行（空白文字および ANSI CSI シーケンスのみの行）を除去する（途中の空行と最終非空行の末尾改行は保持、全空行は `""`）。
 - `_capture_pane_output` は、表示用の capture、乱数の区切りとペイン幅、`-J` 付きの capture を 1 つの tmux コマンド列で取得する。`_find_line_breaks` が 2 つの capture を照合し、折り返し行を `output_soft_wraps`、右端ちょうどで終わる行を `output_full_lines` の行番号にする（該当行がなければ省略）。
 
 ## 重要な設計判断とその理由
@@ -25,7 +25,7 @@ tmux セッション・ウィンドウ・ペイン情報、ネットワーク状
 - `backend/tmux_dashboard/collectors.py:112-221`（`collect_tmux_state`）
 - `backend/tmux_dashboard/collectors.py:223-302`（`collect_session_windows`）
 - `backend/tmux_dashboard/collectors.py:357-446`（`_is_blank_output_line`, `_trim_trailing_blank_lines`, `_display_width`, `_find_line_breaks`, `_capture_pane_output`）
-- `backend/tmux_dashboard/collectors.py:539-577`（`collect_pane_detail`）
+- `backend/tmux_dashboard/collectors.py:536-575`（`collect_pane_detail`）
 
 ## 変更履歴（git log より自動生成）
 
