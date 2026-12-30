@@ -44,7 +44,10 @@
 | `frontend/app/layout.tsx` | root layout・`AppRouterCacheProvider`・`DashboardThemeProvider` のマウント | `frontend/app/layout.tsx:1-30` |
 | `frontend/app/_components/` | 共通テーマプロバイダーとトップページ分割コンポーネント（`DashboardThemeProvider`, `LoginCard`, `TmuxPanel`, `NetworkPanel`） | `frontend/app/_components/` |
 | `frontend/app/page.tsx` | 認証状態・snapshot ポーリング・トップ画面オーケストレーション | `frontend/app/page.tsx:1-159` |
-| `frontend/app/pane/[paneId]/page.tsx` | ペイン詳細画面（出力描画・フローティング操作・フォローアップ制御のオーケストレーション） | `frontend/app/pane/[paneId]/page.tsx` |
+| `frontend/app/pane/[paneId]/page.tsx` | ペイン詳細画面の構成（フローティング操作・サイドバー・各ダイアログの配置） | `frontend/app/pane/[paneId]/page.tsx` |
+| `frontend/app/pane/[paneId]/TerminalOutput.tsx` | 端末出力の描画（色・リンク・ターンの帯・空出力） | `frontend/app/pane/[paneId]/TerminalOutput.tsx` |
+| `frontend/app/pane/[paneId]/useTurnNavigation.ts` | ターンの検出・選択・移動、スクロール追跡、上下ボタンの状態を管理するフック | `frontend/app/pane/[paneId]/useTurnNavigation.ts` |
+| `frontend/app/pane/[paneId]/usePaneInput.ts` | 下書き・キー送信・フォローアップ・キーパッド・`cd` 確定を管理するフック | `frontend/app/pane/[paneId]/usePaneInput.ts` |
 | `frontend/app/pane/[paneId]/usePanePolling.ts` | ペイン詳細の3秒ポーリング、ドロワー開放時のセッション内ウィンドウ一覧オンデマンド取得、選択・レース制御フック | `frontend/app/pane/[paneId]/usePanePolling.ts` |
 | `frontend/app/pane/[paneId]/PaneSwitcherDrawer.tsx` | ウィンドウ・ペイン切り替えとピン留めペイン表示用の左サイドバー `Drawer` | `frontend/app/pane/[paneId]/PaneSwitcherDrawer.tsx` |
 | `frontend/app/pane/[paneId]/PaneInputPanel.tsx` | 1段3ボタン（コマンド・キーパッド・入力開閉）と折りたたみ式キー入力フォーム | `frontend/app/pane/[paneId]/PaneInputPanel.tsx` |

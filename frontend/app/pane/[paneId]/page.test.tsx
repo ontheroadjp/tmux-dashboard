@@ -1,8 +1,10 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Profiler } from "react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import * as api from "../../../lib/api";
+import * as terminalColors from "../../../lib/terminal-colors";
+import * as terminalLinks from "../../../lib/terminal-links";
 import { DashboardThemeProvider } from "../../_components/DashboardThemeProvider";
 import { PINNED_PANES_STORAGE_KEY, type PinnedPane } from "../../../lib/pinned-panes";
 import { KEYPAD_PRESETS_STORAGE_KEY } from "../../../lib/keypad-presets";
@@ -524,6 +526,37 @@ describe("PanePage", () => {
       }
     });
 
+    it("measures each marker once before a jump scrolls and keeps updating the buttons afterwards", async () => {
+      let resize = () => {};
+      vi.stubGlobal("ResizeObserver", class {
+        constructor(callback: () => void) { resize = callback; }
+        observe() {}
+        disconnect() {}
+      });
+      onTestFinished(() => { vi.unstubAllGlobals(); });
+      const { active, fetch, next, region, scrollTo } = await renderTurns();
+      const measure = vi.mocked(HTMLElement.prototype.getBoundingClientRect);
+      let measuredBeforeScroll: unknown[] = [];
+      scrollToMock.mockImplementation(() => { measuredBeforeScroll = [...measure.mock.contexts]; });
+      measure.mockClear();
+
+      expect(next()).toEqual([100]);
+      const markers = Array.from(region.querySelectorAll("[data-turn-marker]"));
+      expect(markers.map((marker) => measuredBeforeScroll.filter((element) => element === marker).length))
+        .toEqual([1, 1, 1, 1]);
+
+      await advance(400);
+      scrollTo(350);
+      expect(active()).toEqual({ next: false, previous: true });
+      markerTops = [0, 100, 200, 400];
+      act(() => resize());
+      expect(active()).toEqual({ next: true, previous: true });
+      markerTops = [0, 100];
+      fetch.mockResolvedValue(createPaneDetail({ output: "❯ a\n❯ b" }));
+      await advance(3000);
+      expect(active()).toEqual({ next: false, previous: true });
+    });
+
     it("re-renders on scroll only when a button changes", async () => {
       const onRender = vi.fn();
       const { active, scrollTo } = await renderTurns(undefined, () => render(
@@ -652,6 +685,70 @@ describe("PanePage", () => {
       expect(link).toHaveAttribute("rel", "noopener noreferrer");
     }
     expect(within(outputRegion).getAllByRole("link")).toHaveLength(links.length);
+  });
+
+  describe("terminal rendering", () => {
+    const text = "https://example.com/a\nbc";
+    const output_ansi = `\x1b[31m${text}\x1b[0m`;
+
+    async function advance(ms: number) {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(ms);
+      });
+    }
+
+    async function renderOutput() {
+      vi.useFakeTimers();
+      vi.spyOn(api, "fetchSession").mockResolvedValue({ authenticated: true, user: "alice" });
+      const fetch = vi.spyOn(api, "fetchPaneDetail").mockResolvedValue(createPaneDetail({ output_ansi }));
+      renderPanePage();
+      await advance(0);
+      const region = screen.getByRole("region", { name: "Pane output" });
+      expect(region.textContent).toBe(text);
+      return {
+        region,
+        async poll(overrides: Partial<api.PaneDetail>) {
+          fetch.mockResolvedValue(createPaneDetail(overrides));
+          await advance(3000);
+        },
+      };
+    }
+
+    it("does not parse colors or generate links again when only the draft changes", async () => {
+      const parse = vi.spyOn(terminalColors, "parseTerminalColors");
+      const linkify = vi.spyOn(terminalLinks, "linkifyTerminalText");
+      const { poll, region } = await renderOutput();
+      parse.mockClear();
+      linkify.mockClear();
+
+      const input = screen.getByLabelText("keys");
+      fireEvent.change(input, { target: { value: "l" } });
+      fireEvent.change(input, { target: { value: "ls" } });
+      expect(input).toHaveValue("ls");
+      expect(parse).not.toHaveBeenCalled();
+      expect(linkify).not.toHaveBeenCalled();
+
+      await poll({ output_ansi: "changed" });
+      expect(region.textContent).toBe("changed");
+      expect(parse).toHaveBeenCalled();
+      expect(linkify).toHaveBeenCalled();
+    });
+
+    it("shows changes to the wrapping, the palette and the text", async () => {
+      const { poll, region } = await renderOutput();
+      expect(within(region).getByRole("link")).toHaveAttribute("href", "https://example.com/a");
+
+      await poll({ output_ansi, output_soft_wraps: [0] });
+      expect(within(region).getByRole("link", { name: "bc" })).toHaveAttribute("href", "https://example.com/abc");
+
+      const output_palette = { foreground: "#ffffff", background: "#101010", ansi: ["#000000", "#123456"] };
+      await poll({ output_ansi, output_soft_wraps: [0], output_palette });
+      expect(region.textContent).toBe(text);
+      expect(within(region).getByRole("link", { name: "bc" })).toHaveStyle({ color: "#123456" });
+
+      await poll({ output_ansi: "new text", output_soft_wraps: [0], output_palette });
+      expect(region.textContent).toBe("new text");
+    });
   });
 
   it.each([

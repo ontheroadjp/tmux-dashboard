@@ -120,7 +120,7 @@ date: 2026-12-31
 agent: 親
 workflow: work
 step: work Phase 1 G-1
-issue_pr: #159
+issue_pr: #159 / PR #162
 category: wrong_branch_or_git_state
 detected_by: hook
 what_happened: 作業再開に先立ち AGENTS.md を個別にコミットする際、main 上で git commit を試み、フックが拒否した。
