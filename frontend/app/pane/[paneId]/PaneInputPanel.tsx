@@ -157,7 +157,7 @@ export function PaneInputPanel({
                   <Button type="submit" variant="contained" fullWidth disabled={!canSendKeys} sx={footerButtonSx}>
                     Send Key
                   </Button>
-                  <Button type="button" variant="contained" color="error" fullWidth disabled={!canSendKeys} onClick={onClearDraft} sx={footerButtonSx}>
+                  <Button type="button" variant="contained" color="error" fullWidth onClick={onClearDraft} sx={footerButtonSx}>
                     Clear
                   </Button>
                   <Button type="button" variant="outlined" fullWidth disabled={!canSendKeys} onClick={onSendEscape} sx={footerButtonSx}>

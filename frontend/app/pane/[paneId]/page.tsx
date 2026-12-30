@@ -183,6 +183,7 @@ export default function PanePage() {
     otherSessions,
     snapshotSessions,
     actionPaneId,
+    sendPaneId,
     allowed,
     outputLoad,
     error,
@@ -285,12 +286,10 @@ export default function PanePage() {
     if (outputRef.current) syncTurnButtons(outputRef.current);
   }
 
-  const sendKeysAllowed = allowed.has("send_keys");
+  const sendKeysAllowed = sendPaneId !== null;
   const canSendKeys = sendKeysAllowed && !busy;
   const canCreatePane = allowed.has("create_dashboard_pane") && !busy;
-  const canOpenCdPicker = Boolean(detail)
-    && allowed.has("send_keys")
-    && isRecognizedShell(detail?.pane.current_command);
+  const canOpenCdPicker = sendKeysAllowed && isRecognizedShell(detail?.pane.current_command);
 
   const scrollToLatest = useCallback((behavior?: ScrollBehavior) => {
     const output = outputRef.current;
@@ -326,32 +325,24 @@ export default function PanePage() {
     if (showFollowUp) scrollToLatest();
   }, [showFollowUp, pendingInput, scrollToLatest]);
 
-  async function runAction(
-    action: string,
-    payload: Record<string, unknown>,
-    refreshInBackground = false
-  ) {
-    const resolvedTargetPaneId = String(payload.target_pane ?? actionPaneId).trim();
-    const normalizedPayload =
-      action === "send_keys"
-        ? { ...payload, target_pane: resolvedTargetPaneId }
-        : payload;
+  // The selection can change before the render that updates sendPaneId, so check it at dispatch too.
+  function currentSendPaneId() {
+    return selectedPaneRef.current === loadedSelection ? sendPaneId : null;
+  }
 
-    if (action === "send_keys" && !resolvedTargetPaneId) {
-      setError("target pane is unavailable");
-      return null;
-    }
+  async function sendKeys(payloadKeys: string[], refreshInBackground = false) {
+    const targetPaneId = currentSendPaneId();
+    if (!targetPaneId) return null;
 
     const selection = selectedPaneRef.current;
 
     try {
       setBusy(true);
       setError("");
-      await postAction(action, normalizedPayload);
+      await postAction("send_keys", { target_pane: targetPaneId, keys: payloadKeys });
       if (selectedPaneRef.current !== selection) {
         return null;
       }
-      const targetPaneId = String(normalizedPayload.target_pane ?? actionPaneId);
       return await refreshPane(targetPaneId, refreshInBackground);
     } catch (e) {
       const message = e instanceof Error ? e.message : "action failed";
@@ -382,13 +373,13 @@ export default function PanePage() {
 
   async function onSendKeys(e: FormEvent) {
     e.preventDefault();
-    if (!actionPaneId) return;
+    if (!sendPaneId) return;
 
     const isEmptyInput = keys.trim() === "";
     const payloadKeys = isEmptyInput ? [CLEAR_TERMINAL_LINE] : ["-l", keys];
     const draftRevision = draftRevisionRef.current;
     const selection = selectedPaneRef.current;
-    const sent = await runAction("send_keys", { target_pane: actionPaneId, keys: payloadKeys }, true);
+    const sent = await sendKeys(payloadKeys, true);
     if (sent === null || selectedPaneRef.current !== selection) return;
 
     if (isEmptyInput) {
@@ -397,15 +388,15 @@ export default function PanePage() {
       return;
     }
 
-    showSentInput({ kind: "send", paneId: actionPaneId, afterLoad: sent, draftRevision });
+    showSentInput({ kind: "send", paneId: sendPaneId, afterLoad: sent, draftRevision });
   }
 
   async function finishInput(key: "Enter" | typeof CLEAR_TERMINAL_LINE) {
     const selection = selectedPaneRef.current;
-    if (!showFollowUp || pendingInput === null || selection.paneId !== pendingInput.paneId) return;
+    if (!showFollowUp || pendingInput === null || currentSendPaneId() !== pendingInput.paneId) return;
 
     inputToggleButtonRef.current?.focus();
-    const sent = await runAction("send_keys", { target_pane: pendingInput.paneId, keys: [key] }, true);
+    const sent = await sendKeys([key], true);
     if (sent === null || selectedPaneRef.current !== selection) return;
 
     if (key === "Enter" && pendingInput.kind === "send" && draftRevisionRef.current === pendingInput.draftRevision) {
@@ -415,11 +406,7 @@ export default function PanePage() {
   }
 
   function onSendEscape() {
-    if (!actionPaneId) {
-      return;
-    }
-
-    void runAction("send_keys", { target_pane: actionPaneId, keys: ["Escape"] });
+    void sendKeys(["Escape"]);
   }
 
   async function handleKeypadItemPress(item: KeypadItem) {
@@ -434,11 +421,11 @@ export default function PanePage() {
       return;
     }
 
-    if (!sendKeysAllowed || !actionPaneId || detail?.pane.id !== actionPaneId) return;
+    if (!sendPaneId) return;
 
     const selection = selectedPaneRef.current;
     const payloadKeys = item.kind === "text" ? ["-l", item.text] : [item.tmuxKey];
-    const sent = await runAction("send_keys", { target_pane: actionPaneId, keys: payloadKeys }, true);
+    const sent = await sendKeys(payloadKeys, true);
     if (selectedPaneRef.current !== selection) return;
     if (sent === null) {
       // Close dialog on send failure so the page-level error alert is visible and accessible
@@ -450,7 +437,7 @@ export default function PanePage() {
     if (item.kind === "text") {
       focusInputToggleAfterKeypadCloseRef.current = true;
       setKeypadDialogOpen(false);
-      showSentInput({ kind: "quick", paneId: actionPaneId });
+      showSentInput({ kind: "quick", paneId: sendPaneId });
       return;
     }
 
@@ -540,20 +527,23 @@ export default function PanePage() {
   }
 
   async function handleConfirmDirectory(targetPath: string) {
-    if (!actionPaneId || !canSendKeys) return;
+    // All three sends go to the pane confirmed here, even if the selection changes meanwhile:
+    // stopping halfway would leave an unexecuted command on that pane's line (#159).
+    const targetPaneId = currentSendPaneId();
+    if (!targetPaneId || busy) return;
 
     try {
       setBusy(true);
       setError("");
-      await postAction("send_keys", { target_pane: actionPaneId, keys: [CLEAR_TERMINAL_LINE] });
+      await postAction("send_keys", { target_pane: targetPaneId, keys: [CLEAR_TERMINAL_LINE] });
       await postAction("send_keys", {
-        target_pane: actionPaneId,
+        target_pane: targetPaneId,
         keys: ["-l", buildCdCommand(targetPath)],
       });
-      await postAction("send_keys", { target_pane: actionPaneId, keys: ["Enter"] });
+      await postAction("send_keys", { target_pane: targetPaneId, keys: ["Enter"] });
       setDirectoryDialogOpen(false);
       setPendingInput(null);
-      await refreshPane(actionPaneId, true);
+      await refreshPane(targetPaneId, true);
     } catch (e) {
       const message = e instanceof Error ? e.message : "action failed";
       if (message === "unauthorized") {

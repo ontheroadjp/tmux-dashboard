@@ -9,10 +9,11 @@
   - `tmux-dashboard` セッション表示時: `fetchSnapshot()` をオンデマンドで 1 回実行し、`tmux-dashboard` のウィンドウ・ペイン一覧（`dashboardWindows`）と非 `tmux-dashboard` セッション一覧（`otherSessions`）を取得する。
   - 非 `tmux-dashboard` セッション表示時にピン（`loadPinnedPanes()`）が 1 件以上あれば、上記の反映後に `fetchSnapshot()` を 1 回実行し、全セッション（`snapshotSessions`）を取得する。ピンが別セッションにある場合の解決に使う。
 - ペイン切り替えや非同期応答の追い越しによる古いデータの適用を防ぐ（レース制御）。
-- 対象ペイン ID の単一解決結果（`actionPaneId`）、`fetchPaneDetail` から取得した許可アクション集合（`allowed`）、セッション内のウィンドウ一覧（`sessionWindows`）、専用セッションのウィンドウ・ペイン一覧（`dashboardWindows`）、他セッション一覧（`otherSessions`）、snapshot の全セッション（`snapshotSessions`、未取得時は `null`）を提供する。
+- 選択中のペイン ID（`actionPaneId`）、キーを送信できるペイン ID（`sendPaneId`、送信できない間は `null`）、`fetchPaneDetail` から取得した許可アクション集合（`allowed`）、セッション内のウィンドウ一覧（`sessionWindows`）、専用セッションのウィンドウ・ペイン一覧（`dashboardWindows`）、他セッション一覧（`otherSessions`）、snapshot の全セッション（`snapshotSessions`、未取得時は `null`）を提供する。
 
 ## 動作の概要と主要な判定ロジック・フロー
-- `paneIdParam` が変化すると `selectPane(paneIdParam)` で `selectedPaneRef` と `activePaneId` を更新し、選択が変わった場合のみ `onSelectionChange` を呼び出す。
+- `paneIdParam` が変化すると `selectPane(paneIdParam)` で `selectedPaneRef` と `selection` を同じ選択オブジェクトに更新し、選択が変わった場合のみ新しいオブジェクトを作って `onSelectionChange` を呼び出す。
+- `sendPaneId` は、`loadedSelection` が `selection` と同じオブジェクトで、`detail.pane.id` が選択中の ID と一致し、`send_keys` が許可されている場合だけ ID になる。オブジェクトで照合するため、元のペインに戻った場合も、新しい読み込みが成功するまで `null` になる。
 - `load(targetPaneId)` は `fetchPaneDetail(targetPaneId)` のみを呼び出し、`selectedPaneRef.current` と `nextLoadRef` / `appliedLoadRef` を照合して古い応答を破棄する。`allowedActions` は `paneDetail.allowed_actions ?? []` から更新する。
 - `drawerOpen && isAuthenticated && currentSessionName` が成立したとき、`fetchSessionWindows(currentSessionName)` をオンデマンド実行し、`windowsLoadRef` とキャンセルフラグでレース制御する。取得開始時に `snapshotSessions` を `null` に戻し、古い snapshot で新しいペインを終了済みと誤判定しないようにする。閉じるアニメーション中の表示を保つため、閉じるときには戻さない。
 - `sessionWindows` は取得済みの同一セッション一覧（`fetchedSessionWindows`）を基に、現在表示中ウィンドウ（`detail.window` / `detail.pane`）が未反映でもフォールバック補完して返す。
@@ -26,7 +27,7 @@
 - 公開型: `PaneTab`, `PaneSelection`, `WindowTab`
 
 ## 根拠コード
-- `frontend/app/pane/[paneId]/usePanePolling.ts:1-284`
+- `frontend/app/pane/[paneId]/usePanePolling.ts:1-295`
 
 ## 変更履歴（git log より自動生成）
 

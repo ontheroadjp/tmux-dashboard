@@ -2116,4 +2116,266 @@ describe("PanePage", () => {
     });
     expect(fetchPaneDetailSpy).toHaveBeenCalledTimes(2);
   });
+
+  describe("sending while the selected pane is not displayed yet", () => {
+    const never = () => new Promise<api.PaneDetail>(() => {});
+    let respond: Record<string, () => Promise<api.PaneDetail>>;
+    let postActionSpy: ReturnType<typeof mockPostAction>;
+
+    function mockPostAction() {
+      return vi.spyOn(api, "postAction").mockResolvedValue({ ok: true });
+    }
+
+    function createShellDetail(id: string, output: string, allowedActions = ["send_keys"]) {
+      return createPaneDetail({
+        pane: {
+          id,
+          index: 0,
+          active: true,
+          pid: "100",
+          current_command: "zsh",
+          current_path: "/workspace",
+          title: "shell",
+          process: {},
+        },
+        output,
+        allowed_actions: allowedActions,
+      });
+    }
+
+    beforeEach(() => {
+      window.localStorage.setItem(
+        KEYPAD_PRESETS_STORAGE_KEY,
+        JSON.stringify([
+          {
+            id: "basic",
+            label: "基本",
+            items: [
+              { id: "k-up", kind: "key", label: "↑", tmuxKey: "Up", quick: false },
+              { id: "k-ok", kind: "text", label: "OK", text: "OK", quick: true },
+              { id: "k-memo", kind: "text", label: "memo", text: "memo", quick: false },
+            ],
+          },
+        ])
+      );
+      respond = { "%1": async () => createShellDetail("%1", "pane one output"), "%2": never };
+      vi.spyOn(api, "fetchSession").mockResolvedValue({ authenticated: true, user: "alice" });
+      vi.spyOn(api, "fetchPaneDetail").mockImplementation((paneId) => respond[paneId]());
+      vi.spyOn(api, "fetchDirectories").mockResolvedValue({
+        path: "/workspace",
+        parent: "/",
+        directories: [],
+      });
+      postActionSpy = mockPostAction();
+    });
+
+    // Lets the mocked requests that an event started settle.
+    async function flush() {
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+    }
+
+    async function renderPaneOne() {
+      const view = renderPanePage();
+      await screen.findByText("pane one output");
+      // Changes the URL like the browser's back and forward buttons, which work under open dialogs.
+      return function navigate(paneId: string) {
+        mockPaneIdParam = encodeURIComponent(paneId);
+        view.rerender(
+          <DashboardThemeProvider>
+            <PanePage />
+          </DashboardThemeProvider>
+        );
+      };
+    }
+
+    // Bypasses the disabled button, so that the dispatch is checked as well.
+    async function submitKeys(value: string) {
+      const input = screen.getByLabelText("keys");
+      fireEvent.change(input, { target: { value } });
+      const form = input.closest("form");
+      if (!form) throw new Error("keys input has no form");
+      fireEvent.submit(form);
+      await flush();
+    }
+
+    async function clickAndFlush(name: string) {
+      fireEvent.click(screen.getByRole("button", { name }));
+      await flush();
+    }
+
+    async function openDirectoryPicker() {
+      fireEvent.click(screen.getByRole("button", { name: "Open directory picker" }));
+      await screen.findByText("No subdirectories");
+      return screen.getByRole("button", { name: "Confirm" });
+    }
+
+    const unloaded = [
+      { state: "delayed", load: never },
+      { state: "failed", load: () => Promise.reject(new Error("load failed")) },
+    ];
+
+    it.each(unloaded)("sends nothing when the selected pane's load is $state", async ({ load }) => {
+      respond["%2"] = load;
+      const navigate = await renderPaneOne();
+      navigate("%2");
+      await flush();
+      expect(screen.getByText("pane one output")).toBeInTheDocument();
+
+      await submitKeys("ls");
+      await submitKeys("");
+      await clickAndFlush("ESC");
+      expect(postActionSpy).not.toHaveBeenCalled();
+      expect(screen.queryByRole("button", { name: "Open directory picker" })).not.toBeInTheDocument();
+      await clickAndFlush("キーパッド");
+      await clickAndFlush("↑");
+      await clickAndFlush("OK");
+
+      expect(postActionSpy).not.toHaveBeenCalled();
+      expect(screen.getByText("Send Key")).toBeDisabled();
+      expect(screen.getByText("ESC")).toBeDisabled();
+    });
+
+    it.each(unloaded)("drops confirmations opened before a switch whose load is $state", async ({ load }) => {
+      respond["%2"] = load;
+      const navigate = await renderPaneOne();
+
+      const confirm = await openDirectoryPicker();
+      navigate("%2");
+      // The dialog is still closing here, so its button can be pressed.
+      fireEvent.click(confirm);
+      await flush();
+      expect(postActionSpy).not.toHaveBeenCalled();
+
+      navigate("%1");
+      await flush();
+      await submitKeys("ls");
+      const sendEnter = await screen.findByText("Send Enter");
+      postActionSpy.mockClear();
+      navigate("%2");
+      fireEvent.click(sendEnter);
+      await flush();
+      expect(postActionSpy).not.toHaveBeenCalled();
+      expect(screen.queryByText("Send Enter")).not.toBeInTheDocument();
+    });
+
+    it.each(unloaded)("keeps the draft editable when the selected pane's load is $state", async ({ load }) => {
+      respond["%2"] = load;
+      const navigate = await renderPaneOne();
+      navigate("%2");
+      await flush();
+
+      const input = screen.getByLabelText("keys");
+      fireEvent.change(input, { target: { value: "echo " } });
+      await clickAndFlush("キーパッド");
+      await clickAndFlush("memo");
+      expect(input).toHaveValue("echo memo");
+      await waitFor(() => {
+        expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      });
+
+      await clickAndFlush("Clear");
+      expect(input).toHaveValue("");
+
+      await clickAndFlush("コマンド");
+      fireEvent.click(screen.getByRole("tab", { name: "zsh" }));
+      await clickAndFlush("pwd");
+      expect(input).toHaveValue("pwd");
+      expect(postActionSpy).not.toHaveBeenCalled();
+    });
+
+    it("waits for a new load when returning to a pane, ignoring the late response of the one left", async () => {
+      let resolvePaneTwo: ((value: api.PaneDetail) => void) | undefined;
+      let resolvePaneOne: ((value: api.PaneDetail) => void) | undefined;
+      const navigate = await renderPaneOne();
+      respond["%2"] = () => new Promise((resolve) => { resolvePaneTwo = resolve; });
+      navigate("%2");
+      await flush();
+      respond["%1"] = () => new Promise((resolve) => { resolvePaneOne = resolve; });
+      navigate("%1");
+      await flush();
+
+      await submitKeys("ls");
+      expect(postActionSpy).not.toHaveBeenCalled();
+
+      await act(async () => resolvePaneTwo?.(createShellDetail("%2", "pane two output")));
+      expect(screen.queryByText("pane two output")).not.toBeInTheDocument();
+      await submitKeys("ls");
+      expect(postActionSpy).not.toHaveBeenCalled();
+
+      await act(async () => resolvePaneOne?.(createShellDetail("%1", "pane one again")));
+      expect(screen.getByText("pane one again")).toBeInTheDocument();
+      await submitKeys("ls");
+      expect(postActionSpy.mock.calls).toEqual([
+        ["send_keys", { target_pane: "%1", keys: ["-l", "ls"] }],
+      ]);
+    });
+
+    it("sends every permitted action to the newly displayed pane", async () => {
+      const navigate = await renderPaneOne();
+      respond["%2"] = async () => createShellDetail("%2", "pane two output");
+      navigate("%2");
+      await screen.findByText("pane two output");
+
+      await submitKeys("ls");
+      await clickAndFlush("Send Enter");
+      await submitKeys("");
+      await clickAndFlush("ESC");
+      fireEvent.click(await openDirectoryPicker());
+      await flush();
+      await waitFor(() => {
+        expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      });
+      await clickAndFlush("キーパッド");
+      await clickAndFlush("↑");
+      await clickAndFlush("OK");
+
+      const sentKeys = [
+        ["-l", "ls"], ["Enter"], ["C-u"], ["Escape"],
+        ["C-u"], ["-l", "cd '/workspace'"], ["Enter"],
+        ["Up"], ["-l", "OK"],
+      ];
+      expect(postActionSpy.mock.calls).toEqual(
+        sentKeys.map((keys) => ["send_keys", { target_pane: "%2", keys }])
+      );
+    });
+
+    it("sends nothing to a displayed pane that does not allow send_keys", async () => {
+      const navigate = await renderPaneOne();
+      respond["%2"] = async () => createShellDetail("%2", "pane two output", ["capture_pane"]);
+      navigate("%2");
+      await screen.findByText("pane two output");
+
+      await submitKeys("ls");
+      await submitKeys("");
+      await clickAndFlush("ESC");
+      expect(screen.queryByRole("button", { name: "Open directory picker" })).not.toBeInTheDocument();
+      await clickAndFlush("キーパッド");
+      await clickAndFlush("OK");
+      expect(postActionSpy).not.toHaveBeenCalled();
+    });
+
+    it("finishes a started directory change in the pane where it was confirmed", async () => {
+      let resolveFirstSend: ((value: { ok: boolean }) => void) | undefined;
+      postActionSpy.mockImplementationOnce(
+        () => new Promise((resolve) => { resolveFirstSend = resolve; })
+      );
+      const navigate = await renderPaneOne();
+      respond["%2"] = async () => createShellDetail("%2", "pane two output");
+
+      fireEvent.click(await openDirectoryPicker());
+      await flush();
+      navigate("%2");
+      await screen.findByText("pane two output");
+      await act(async () => resolveFirstSend?.({ ok: true }));
+      await flush();
+
+      expect(postActionSpy.mock.calls).toEqual(
+        [["C-u"], ["-l", "cd '/workspace'"], ["Enter"]].map(
+          (keys) => ["send_keys", { target_pane: "%1", keys }]
+        )
+      );
+    });
+  });
 });
