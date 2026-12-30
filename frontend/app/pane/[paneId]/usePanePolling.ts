@@ -43,6 +43,7 @@ export function usePanePolling({
   onUnauthorized,
   onSelectionChange,
 }: UsePanePollingOptions) {
+  const [selection, setSelection] = useState<PaneSelection>({ paneId: paneIdParam });
   const [detail, setDetail] = useState<PaneDetail | null>(null);
   const [loadedSelection, setLoadedSelection] = useState<PaneSelection | null>(null);
   const [fetchedSessionWindows, setFetchedSessionWindows] = useState<{
@@ -52,20 +53,29 @@ export function usePanePolling({
   const [fetchedDashboardWindows, setFetchedDashboardWindows] = useState<WindowTab[]>([]);
   const [otherSessions, setOtherSessions] = useState<SidebarSession[]>([]);
   const [snapshotSessions, setSnapshotSessions] = useState<SidebarSession[] | null>(null);
-  const [activePaneId, setActivePaneId] = useState("");
   const [allowedActions, setAllowedActions] = useState<string[]>([]);
   const [error, setError] = useState("");
   const [outputLoad, setOutputLoad] = useState(0);
   const isVisible = useDocumentVisibility();
 
-  const selectedPaneRef = useRef<PaneSelection>({ paneId: paneIdParam });
+  const selectedPaneRef = useRef(selection);
   const nextLoadRef = useRef(0);
   const appliedLoadRef = useRef(0);
   const refreshAfterRef = useRef(0);
   const windowsLoadRef = useRef(0);
 
-  const actionPaneId = activePaneId || detail?.pane.id || paneIdParam;
+  const actionPaneId = selection.paneId;
   const allowed = useMemo(() => new Set(allowedActions), [allowedActions]);
+  // Until the selected pane loads, detail and allowedActions still describe the previous one, so
+  // keys must not be sent. Selections are compared by identity because returning to a pane selects
+  // the same ID again before its new load (#159).
+  const sendPaneId =
+    actionPaneId !== "" &&
+    loadedSelection === selection &&
+    detail?.pane.id === actionPaneId &&
+    allowed.has("send_keys")
+      ? actionPaneId
+      : null;
   const currentSessionName = detail?.session.name ?? "";
 
   const sessionWindows = useMemo<WindowTab[]>(() => {
@@ -106,7 +116,7 @@ export function usePanePolling({
       selectedPaneRef.current = { paneId };
       onSelectionChange?.();
     }
-    setActivePaneId(paneId);
+    setSelection(selectedPaneRef.current);
   }, [onSelectionChange]);
 
   const load = useCallback(async (targetPaneId: string) => {
@@ -164,7 +174,7 @@ export function usePanePolling({
       return;
     }
 
-    const targetPaneId = activePaneId || paneIdParam;
+    const targetPaneId = selection.paneId;
     if (!targetPaneId) {
       return;
     }
@@ -175,7 +185,7 @@ export function usePanePolling({
     }, POLL_MS);
 
     return () => window.clearInterval(timer);
-  }, [isAuthenticated, isVisible, activePaneId, paneIdParam, pollingPaused, load]);
+  }, [isAuthenticated, isVisible, selection, pollingPaused, load]);
 
   useEffect(() => {
     if (!drawerOpen || !isAuthenticated || !currentSessionName) {
@@ -272,6 +282,7 @@ export function usePanePolling({
     otherSessions,
     snapshotSessions,
     actionPaneId,
+    sendPaneId,
     allowed,
     outputLoad,
     error,
