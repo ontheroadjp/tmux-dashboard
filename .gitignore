@@ -91,3 +91,4 @@ tmp/
 .codex/hooks.json
 .codex/playbooks/
 .codex/principles/
+.toolkit
