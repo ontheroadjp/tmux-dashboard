@@ -68,6 +68,11 @@ def _action_send_keys(payload: Dict[str, object]) -> Dict[str, object]:
     else:
         key_args = [str(keys)]
 
+    # While a pane is in copy mode, send-keys feeds the mode instead of the program and still
+    # exits with 0, so the loss is invisible. 'copy-mode -q' does nothing outside a mode. Both
+    # commands share one tmux call so that a failed exit also cancels the send (#165).
+    exit_mode_args = ["copy-mode", "-q", "-t", target, ";"]
+
     # Literal mode is expressed as ["-l", "<text>"] from frontend.
     # Place '--' before the literal payload so strings starting with '-' are not
     # parsed as tmux flags, and escape trailing ';' (#140).
@@ -75,6 +80,7 @@ def _action_send_keys(payload: Dict[str, object]) -> Dict[str, object]:
         literal_text = key_args[1] if len(key_args) > 1 else ""
         return _run_tmux(
             [
+                *exit_mode_args,
                 "send-keys",
                 "-l",
                 "-t",
@@ -85,7 +91,7 @@ def _action_send_keys(payload: Dict[str, object]) -> Dict[str, object]:
         )
 
     escaped_keys = [_escape_tmux_trailing_semicolon(item) for item in key_args]
-    return _run_tmux(["send-keys", "-t", target, *escaped_keys])
+    return _run_tmux([*exit_mode_args, "send-keys", "-t", target, *escaped_keys])
 
 
 def _make_single_target_action(
