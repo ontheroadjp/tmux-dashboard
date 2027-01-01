@@ -21,7 +21,7 @@ Prerequisites:
 
 - Python 3
 - Node.js + npm
-- tmux
+- tmux 3.1a 以降
 - 別端末からアクセスする場合は Tailscale（標準）
 - 任意の VPS/mTLS 構成を使う場合のみ autossh と macOS launchd
 

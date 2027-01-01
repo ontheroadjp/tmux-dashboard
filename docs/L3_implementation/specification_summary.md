@@ -55,15 +55,17 @@ token payload は `{"sub": user}` で、itsdangerous の timed serializer が署
 
 `send_keys`, `select_pane`, `select_window`, `switch_client`, `kill_pane`, `kill_window`, `kill_session`, `new_window`, `split_window`, `create_dashboard_pane`
 
-根拠: `backend/tmux_dashboard/actions.py:213-234`
+根拠: `backend/tmux_dashboard/actions.py:238-259`
 
 `create_dashboard_pane` は同一 tmux サーバー上の専用セッション `tmux-dashboard` に初期ディレクトリ `~/` で新規ペインを作成する。セッション未存在時（tmux サーバー未起動を含む）は `-x 70 -y 200`（環境変数で変更可能）で detached 作成し、既存時はウィンドウ分割後に `even-vertical` レイアウトを適用する。ウィンドウ内ペイン数が上限（既定 `6`、環境変数で変更可能）以上の場合は `code: "PANE_LIMIT_EXCEEDED"` で拒否する。
 
-根拠: `backend/tmux_dashboard/actions.py:128-210`
+根拠: `backend/tmux_dashboard/actions.py:153-235`
 
 `send_keys` の `keys=["-l", text]` は tmux literal mode として option を target より前に配置し、`--` の後ろに文字列を渡すことで `-` 始まりの文字列がオプション誤認されるのを防ぐ。また、tmux がコマンド区切りとして解釈する末尾の `;` は literal mode・キー名指定の双方で `\;` にエスケープする。
 
-根拠: `backend/tmux_dashboard/actions.py:52-88`
+`send_keys` は送信の直前に `copy-mode -q` を実行し、対象ペインのコピーモードなど tmux のモードをすべて解除する。モード中の `send-keys` は、キーがペインのプログラムに届かなくても終了コード 0 を返すためである。解除と送信は 1 回の tmux 呼び出しで行い、解除に失敗した場合は送信せず action の失敗を返す。解除すると、そのペインのスクロール位置と選択範囲は失われる。`copy-mode -q` には tmux 3.1a 以降が必要である。
+
+根拠: `backend/tmux_dashboard/actions.py:52-94`
 
 subprocess timeout は 5 秒で、timeout と一般 failure を code で区別する。
 

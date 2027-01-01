@@ -44,7 +44,7 @@ cd frontend && npm run build
 - health、認証必須 endpoint、login failure/rate limit、token lifecycle。根拠: `backend/tests/test_app.py`
 - proxy header を使う client IP 解決。根拠: `backend/tests/test_app.py`
 - allowed action 制御と action error response の sanitization。根拠: `backend/tests/test_app.py`
-- `send_keys` literal mode（`--` による `-` 始まり文字列保護と末尾 `;` エスケープを含む）と必須 target、および全 10 action（`send_keys`、`select_pane`、`select_window`、`switch_client`、`kill_pane`、`kill_window`、`kill_session`、`new_window`、`split_window`、`create_dashboard_pane`）の実際の tmux での状態検証とモックによる上限・timeout 検証。根拠: `backend/tests/test_actions.py`
+- `send_keys` literal mode（`--` による `-` 始まり文字列保護と末尾 `;` エスケープを含む）、送信前のコピーモード解除、必須 target、および全 10 action（`send_keys`、`select_pane`、`select_window`、`switch_client`、`kill_pane`、`kill_window`、`kill_session`、`new_window`、`split_window`、`create_dashboard_pane`）の実際の tmux での状態検証とモックによる上限・timeout 検証。根拠: `backend/tests/test_actions.py`
 - command 内 secret masking、`collect_tmux_state`、`collect_session_windows`、`collect_pane_detail`（折り返し行・ANSI 出力を含む）のモックおよび実際の tmux での検証。根拠: `backend/tests/test_collectors.py`
 
 ### 実際の tmux を使う test
