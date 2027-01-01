@@ -56,7 +56,9 @@ def test_send_keys_literal_mode_routes_to_explicit_l_flag(monkeypatch):
     result = execute_action("send_keys", {"target_pane": "%1", "keys": ["-l", "echo hello"]})
 
     assert result["ok"] is True
-    assert captured["args"] == ["send-keys", "-l", "-t", "%1", "--", "echo hello"]
+    assert captured["args"] == [
+        "copy-mode", "-q", "-t", "%1", ";", "send-keys", "-l", "-t", "%1", "--", "echo hello",
+    ]
 
 
 @pytest.mark.parametrize(
@@ -86,7 +88,7 @@ def test_send_keys_protects_leading_dash_and_trailing_semicolon(
     result = execute_action("send_keys", {"target_pane": "%1", "keys": keys})
 
     assert result["ok"] is True
-    assert captured["args"] == expected_args
+    assert captured["args"] == ["copy-mode", "-q", "-t", "%1", ";", *expected_args]
 
 
 def test_send_keys_requires_target_pane():
@@ -382,6 +384,55 @@ def test_send_keys_delivers_leading_dash_and_trailing_semicolons_on_real_tmux(is
 
     _wait_until(has_expected_hex, "escaped -n, ;, x;, and M-; bytes to appear in pane")
     assert f"HEX:{expected_hex}" in captured
+
+
+def test_send_keys_exits_copy_mode_and_delivers_text_on_real_tmux(
+    isolated_tmux: Callable[[list[str]], dict[str, object]],
+) -> None:
+    created = isolated_tmux(
+        [
+            "new-session",
+            "-d",
+            "-s",
+            "work",
+            "-x",
+            "80",
+            "-y",
+            "24",
+            "-P",
+            "-F",
+            "#{pane_id}",
+            "sh -c 'IFS= read -r line; printf \"GOT:[%s]\\n\" \"$line\"; cat'",
+        ]
+    )
+    assert created["ok"] is True, created
+    pane_id = str(created["stdout"])
+
+    def pane_in_mode() -> str:
+        result = isolated_tmux(["display-message", "-p", "-t", pane_id, "#{pane_in_mode}"])
+        assert result["ok"] is True, result
+        return str(result["stdout"])
+
+    # The default of mode-keys depends on EDITOR/VISUAL, so fix it to keep "x" unbound.
+    assert isolated_tmux(["set-option", "-w", "-t", pane_id, "mode-keys", "emacs"])["ok"] is True
+    assert isolated_tmux(["copy-mode", "-t", pane_id])["ok"] is True
+    assert pane_in_mode() == "1"
+
+    # Plain send-keys reports success although copy mode swallows the key (#165).
+    assert isolated_tmux(["send-keys", "-l", "-t", pane_id, "x"])["ok"] is True
+    assert pane_in_mode() == "1"
+
+    result = execute_action("send_keys", {"target_pane": pane_id, "keys": ["-l", "echo hello"]})
+    assert result["ok"] is True, result
+    assert pane_in_mode() == "0"
+    result = execute_action("send_keys", {"target_pane": pane_id, "keys": ["Enter"]})
+    assert result["ok"] is True, result
+
+    def has_received_line() -> bool:
+        captured = isolated_tmux(["capture-pane", "-p", "-t", pane_id])
+        return "GOT:[echo hello]" in str(captured.get("stdout", ""))
+
+    _wait_until(has_received_line, "text sent during copy mode to reach the pane")
 
 
 def test_select_pane_switches_active_pane_on_real_tmux(isolated_tmux):

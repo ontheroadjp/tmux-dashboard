@@ -4,7 +4,7 @@
 
 - Python 3。CI は Python 3.12 を使用する。根拠: `.github/workflows/ci.yml:16-30`
 - Node.js と npm。CI は Node.js 20 と `npm ci` を使用する。根拠: `.github/workflows/ci.yml:39-49`
-- tmux。collector と action が CLI を実行する。根拠: `backend/tmux_dashboard/collectors.py:58-95`, `backend/tmux_dashboard/actions.py:9-17`
+- tmux 3.1a 以降。collector と action が CLI を実行し、`send_keys` が `copy-mode -q` を使う。根拠: `backend/tmux_dashboard/collectors.py:58-95`, `backend/tmux_dashboard/actions.py:13-94`
 - macOS production には macOS launchd が必要。根拠: `launchd/templates/*.plist.tmpl`
 - 別端末からのアクセスには Tailscale を標準で使う。手順: `docs/manual/tailscale.md`
 - autossh は任意の VPS/mTLS 構成でのみ必要。根拠: `launchd/templates/start-tunnel-prod.sh.tmpl:10-34`
