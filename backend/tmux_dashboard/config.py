@@ -44,6 +44,7 @@ class AppConfig:
     dashboard_session: DashboardSessionConfig
     pane_output_color_mode: PaneColorMode
     alacritty_config_path: Path
+    notify_history_path: Path
     allowed_actions: Set[str]
     auth_user: str
     auth_password: str
@@ -93,6 +94,20 @@ def _load_alacritty_path() -> Path:
         return Path(path)
     config_root = os.getenv("XDG_CONFIG_HOME") or "~/.config"
     return Path(config_root) / "alacritty" / "alacritty.toml"
+
+
+def _load_notify_history_path() -> Path:
+    # Matches the default state-directory precedence of core-toolkit-for-claude's notify-slack.sh.
+    path = os.getenv("DASHBOARD_NOTIFY_HISTORY_PATH", "").strip()
+    if path:
+        return Path(path)
+    state_home = os.getenv("CLAUDE_CODE_KIT_STATE_HOME", "").strip()
+    if state_home:
+        return Path(state_home) / "notify-history" / "history.jsonl"
+    xdg_state_home = os.getenv("XDG_STATE_HOME", "").strip()
+    if xdg_state_home:
+        return Path(xdg_state_home) / "claude-code-kit" / "notify-history" / "history.jsonl"
+    return Path("~/.local/state/claude-code-kit/notify-history/history.jsonl")
 
 
 def _load_env_file() -> None:
@@ -151,6 +166,7 @@ def load_config() -> AppConfig:
     return AppConfig(
         pane_output_color_mode=_load_color_mode(),
         alacritty_config_path=_load_alacritty_path(),
+        notify_history_path=_load_notify_history_path(),
         dashboard_session=DashboardSessionConfig(
             width=_parse_int(
                 "DASHBOARD_SESSION_WIDTH", DEFAULT_DASHBOARD_SESSION_WIDTH, MIN_DASHBOARD_SESSION_WIDTH,

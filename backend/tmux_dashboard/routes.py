@@ -98,6 +98,7 @@ def register_routes(
     collect_network_state_fn: Callable[[], dict[str, object]],
     collect_pane_detail_fn: Callable[[str], dict[str, object] | None],
     collect_session_windows_fn: Callable[[str], dict[str, object] | None],
+    collect_agent_panes_fn: Callable[[], dict[str, object]],
     list_directories_fn: Callable[..., tuple[dict[str, object], int]] = list_directories,
 ) -> None:
     def client_ip() -> str:
@@ -177,6 +178,14 @@ def register_routes(
                 "allowed_actions": sorted(cfg.allowed_actions),
             },
         )
+
+    @app.route("/api/agents", methods=["GET"])
+    def agents():
+        user = authenticate_request()
+        if not user:
+            return jsonify({"ok": False, "error": "unauthorized"}), 401
+
+        return _conditional_json_response(request, collect_agent_panes_fn())
 
     @app.route("/api/panes/<pane_id>", methods=["GET"])
     def pane_detail(pane_id: str):

@@ -3,6 +3,7 @@ import {
   ApiError,
   PANE_LIMIT_EXCEEDED_CODE,
   PANE_LIMIT_EXCEEDED_MESSAGE,
+  fetchAgentPanes,
   fetchDirectories,
   fetchPaneDetail,
   fetchSession,
@@ -474,5 +475,68 @@ describe("fetchDirectories", () => {
     expect((caught as ApiError).status).toBe(403);
     expect((caught as ApiError).code).toBe("PERMISSION_DENIED");
     expect((caught as ApiError).message).toBe("permission denied");
+  });
+});
+
+describe("fetchAgentPanes", () => {
+  afterEach(async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({ ok: true })));
+    await logout();
+  });
+
+  it("parses valid response, drops malformed entries, and supports ETag 304 caching", async () => {
+    const payload = {
+      ok: true,
+      tmux: { available: true, running: true, error: "" },
+      history: { status: "available", max_messages_per_pane: 20 },
+      panes: [
+        {
+          pane_id: "%3",
+          pane_index: 0,
+          pane_active: true,
+          session_name: "dev",
+          window_id: "@1",
+          window_index: 0,
+          window_name: "claude-win",
+          agent: "claude_code",
+          agent_label: "Claude Code",
+          title: "Claude Code",
+          notifications: [
+            {
+              timestamp: "2027-01-02T14:00:00.000Z",
+              service: "Claude Code",
+              event_type: "approval",
+              text: "🔔 Approval needed",
+              delivered: true,
+            },
+            { bad: true },
+          ],
+        },
+        { pane_id: "%bad", agent: "unknown" },
+      ],
+    };
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify(payload), { status: 200, headers: { ETag: 'W/"a1"' } })
+      )
+      .mockResolvedValueOnce(new Response(null, { status: 304 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const first = await fetchAgentPanes();
+    const second = await fetchAgentPanes();
+
+    expect(first.panes).toHaveLength(1);
+    expect(first.panes[0].notifications).toHaveLength(1);
+    expect(second).toBe(first);
+    expect(fetchMock).toHaveBeenNthCalledWith(2, "/api/agents", {
+      cache: "no-store",
+      headers: { "If-None-Match": 'W/"a1"' },
+    });
+  });
+
+  it("throws unauthorized on 401", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({ error: "unauthorized" }, 401)));
+    await expect(fetchAgentPanes()).rejects.toThrow("unauthorized");
   });
 });

@@ -134,6 +134,45 @@ export type DirectoryListing = {
   directories: DirectoryEntry[];
 };
 
+export type AgentKind = "claude_code" | "codex" | "gemini" | "agy";
+
+export type HistoryStatus = "available" | "missing" | "unreadable";
+
+export type AgentNotification = {
+  timestamp: string;
+  service: string;
+  event_type: string;
+  text: string;
+  delivered: boolean;
+};
+
+export type AgentPane = {
+  pane_id: string;
+  pane_index: number;
+  pane_active: boolean;
+  session_name: string;
+  window_id: string;
+  window_index: number;
+  window_name: string;
+  agent: AgentKind;
+  agent_label: string;
+  title: string;
+  notifications: AgentNotification[];
+};
+
+export type AgentPanesResponse = {
+  tmux: {
+    available: boolean;
+    running: boolean;
+    error: string;
+  };
+  history: {
+    status: HistoryStatus;
+    max_messages_per_pane: number;
+  };
+  panes: AgentPane[];
+};
+
 async function requestApi(
   path: string,
   init: RequestInit,
@@ -233,13 +272,116 @@ const paneDetailRequest = createConditionalGet<PaneDetail>("pane detail", async 
   };
 });
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function isAgentKind(value: unknown): value is AgentKind {
+  return value === "claude_code" || value === "codex" || value === "gemini" || value === "agy";
+}
+
+function isHistoryStatus(value: unknown): value is HistoryStatus {
+  return value === "available" || value === "missing" || value === "unreadable";
+}
+
+function parseAgentNotification(value: unknown): AgentNotification | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+  if (
+    typeof value.timestamp !== "string" ||
+    typeof value.service !== "string" ||
+    typeof value.event_type !== "string" ||
+    typeof value.text !== "string" ||
+    typeof value.delivered !== "boolean"
+  ) {
+    return null;
+  }
+  return {
+    timestamp: value.timestamp,
+    service: value.service,
+    event_type: value.event_type,
+    text: value.text,
+    delivered: value.delivered,
+  };
+}
+
+function parseAgentPane(value: unknown): AgentPane | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+  if (
+    typeof value.pane_id !== "string" ||
+    typeof value.pane_index !== "number" ||
+    typeof value.pane_active !== "boolean" ||
+    typeof value.session_name !== "string" ||
+    typeof value.window_id !== "string" ||
+    typeof value.window_index !== "number" ||
+    typeof value.window_name !== "string" ||
+    !isAgentKind(value.agent) ||
+    typeof value.agent_label !== "string" ||
+    typeof value.title !== "string"
+  ) {
+    return null;
+  }
+  const notifications = Array.isArray(value.notifications)
+    ? value.notifications
+        .map(parseAgentNotification)
+        .filter((item): item is AgentNotification => item !== null)
+    : [];
+  return {
+    pane_id: value.pane_id,
+    pane_index: value.pane_index,
+    pane_active: value.pane_active,
+    session_name: value.session_name,
+    window_id: value.window_id,
+    window_index: value.window_index,
+    window_name: value.window_name,
+    agent: value.agent,
+    agent_label: value.agent_label,
+    title: value.title,
+    notifications,
+  };
+}
+
+function parseAgentPanesResponse(raw: unknown): AgentPanesResponse {
+  const root = isRecord(raw) ? raw : {};
+  const tmux = isRecord(root.tmux) ? root.tmux : {};
+  const history = isRecord(root.history) ? root.history : {};
+  const panes = Array.isArray(root.panes)
+    ? root.panes.map(parseAgentPane).filter((item): item is AgentPane => item !== null)
+    : [];
+  return {
+    tmux: {
+      available: typeof tmux.available === "boolean" ? tmux.available : false,
+      running: typeof tmux.running === "boolean" ? tmux.running : false,
+      error: typeof tmux.error === "string" ? tmux.error : "",
+    },
+    history: {
+      status: isHistoryStatus(history.status) ? history.status : "missing",
+      max_messages_per_pane:
+        typeof history.max_messages_per_pane === "number" ? history.max_messages_per_pane : 20,
+    },
+    panes,
+  };
+}
+
+const agentPanesRequest = createConditionalGet<AgentPanesResponse>("agent panes", async (resp) =>
+  parseAgentPanesResponse(await resp.json())
+);
+
 function clearConditionalCaches(): void {
   snapshotRequest.clear();
   paneDetailRequest.clear();
+  agentPanesRequest.clear();
 }
 
 export async function fetchSnapshot(): Promise<Snapshot> {
   return snapshotRequest.get("/snapshot");
+}
+
+export async function fetchAgentPanes(): Promise<AgentPanesResponse> {
+  return agentPanesRequest.get("/agents");
 }
 
 export async function fetchPaneDetail(paneId: string): Promise<PaneDetail> {

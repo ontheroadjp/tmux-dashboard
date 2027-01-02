@@ -5,6 +5,7 @@ from functools import partial
 from flask import Flask
 
 from .actions import execute_action
+from .agents import collect_agent_panes
 from .auth import AuthService
 from .collectors import (
     collect_network_state,
@@ -35,6 +36,10 @@ def create_app() -> Flask:
             alacritty_config_path=cfg.alacritty_config_path,
         ),
         collect_session_windows_fn=collect_session_windows,
+        collect_agent_panes_fn=partial(
+            collect_agent_panes,
+            history_path=cfg.notify_history_path,
+        ),
         list_directories_fn=list_directories,
     )
     return app

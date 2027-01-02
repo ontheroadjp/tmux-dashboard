@@ -18,6 +18,9 @@ SENSITIVE_PATTERNS = [
     (re.compile(r"(?i)(password|passwd|pwd)\s*([=:])\s*([^\s]+)"), r"\1\2[REDACTED]"),
     (re.compile(r"(?i)(token|secret|api[_-]?key)\s*([=:])\s*([^\s]+)"), r"\1\2[REDACTED]"),
     (re.compile(r"(?i)(bearer)\s+([^\s]+)"), r"\1 [REDACTED]"),
+    (re.compile(r"(?:gh[pousr]_|github_pat_|sk-|xox[baprs]-)[A-Za-z0-9_-]{12,}"), "[REDACTED]"),
+    (re.compile(r"(?:AKIA|ASIA)[A-Z0-9]{16}"), "[REDACTED]"),
+    (re.compile(r"eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+"), "[REDACTED]"),
 ]
 ANSI_CSI_PATTERN = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
 # OSC sequences (e.g. OSC 8 hyperlinks) and the SO/SI charset shifts around line-drawing characters.
@@ -31,11 +34,24 @@ class PaneCapture(NamedTuple):
     full_lines: List[int] = []
 
 
-def _mask_sensitive_text(text: str) -> str:
+def mask_sensitive_text(text: str) -> str:
     masked = text
     for pattern, replacement in SENSITIVE_PATTERNS:
         masked = pattern.sub(replacement, masked)
     return masked
+
+
+def _mask_sensitive_text(text: str) -> str:
+    return mask_sensitive_text(text)
+
+
+def is_tmux_available() -> bool:
+    return shutil.which("tmux") is not None
+
+
+def run_tmux_command(args: List[str]) -> str:
+    # Kept inside collectors so tests using isolated_tmux patch a single subprocess boundary.
+    return _run_command(["tmux", *args])
 
 
 def _run_command(args: List[str]) -> str:

@@ -1,12 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Alert,
   AppBar,
   Avatar,
   Box,
+  Button,
   Card,
   CardContent,
   Chip,
@@ -19,6 +21,7 @@ import {
 import TerminalIcon from "@mui/icons-material/Terminal";
 import BoltIcon from "@mui/icons-material/Bolt";
 import LogoutIcon from "@mui/icons-material/Logout";
+import SmartToyIcon from "@mui/icons-material/SmartToy";
 import { API_LABEL, fetchSnapshot, formatActionError, postAction, type Snapshot } from "../lib/api";
 import { useAuthSession } from "../lib/useAuthSession";
 import { useDocumentVisibility } from "../lib/useDocumentVisibility";
@@ -134,6 +137,15 @@ export default function Page() {
             <Typography variant="h6" component="h1" sx={{ flexGrow: 1 }}>
               tmux dashboard
             </Typography>
+            <Button
+              component={Link}
+              href="/agents"
+              color="primary"
+              size="small"
+              startIcon={<SmartToyIcon />}
+            >
+              AI Agents
+            </Button>
             {currentUser ? (
               <Avatar sx={{ width: 30, height: 30, bgcolor: "primary.main", fontSize: 13 }}>
                 {currentUser.slice(0, 1).toUpperCase()}

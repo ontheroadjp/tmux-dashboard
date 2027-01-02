@@ -359,4 +359,17 @@ describe("Top Page", () => {
     expect(await screen.findByText("session: work-1")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Create New Pane" })).toBeDisabled();
   });
+
+  it("provides a navigation link to the AI Agents page", async () => {
+    vi.spyOn(api, "fetchSession").mockResolvedValue({
+      authenticated: true,
+      user: "alice",
+    });
+    vi.spyOn(api, "fetchSnapshot").mockResolvedValue(sampleSnapshot);
+
+    renderPage();
+
+    const agentsLink = await screen.findByRole("link", { name: "AI Agents" });
+    expect(agentsLink).toHaveAttribute("href", "/agents");
+  });
 });
