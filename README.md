@@ -5,6 +5,7 @@
 ## Features
 
 - tmux session / window / pane の状態を 3 秒 polling で表示
+- 稼働中の AI エージェントペイン（Claude Code / Codex / Gemini / Antigravity CLI `agy`）とローカル Slack 通知履歴を一覧表示する `/agents` ページ
 - pane PID の process 情報と直近出力を表示（ペイン詳細画面では、出力の文字を選択・コピーするための表示に切り替え可能）
 - listening server、SSH connection、SSH tunnel 候補を表示
 - ペイン詳細画面のサイドバーに任意の pane をピン留めして常時表示（ブラウザごとに保存）

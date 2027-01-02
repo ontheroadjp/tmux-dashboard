@@ -35,7 +35,7 @@
     "launchd:stop": "./launchd/stop-prod.sh all"
   },
   "primary_docs": {
-    "investigation": "docs/L3_implementation/specification_summary.md",
+    "investigation": "docs/design_decisions.md",
     "structure": "docs/L1_project/repository_structure.md"
   }
 }
