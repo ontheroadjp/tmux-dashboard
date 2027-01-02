@@ -232,7 +232,7 @@ def test_collect_agent_panes_filters_agents_handles_exit_restart_and_limit(
             delivered=False,
         ),
     ]
-    # Add 25 messages for pane %1 on the current server so only the most recent 20 remain.
+    # Add 25 messages for pane %1 on the current server so only the most recent 10 remain, newest first.
     for idx in range(25):
         lines.append(
             _history_record(
@@ -272,9 +272,10 @@ def test_collect_agent_panes_filters_agents_handles_exit_restart_and_limit(
         ("%6", "agy-win", "agy"),
     ]
 
+    assert MAX_MESSAGES_PER_PANE == 10
     claude_messages = [item["text"] for item in panes[0]["notifications"]]
     assert len(claude_messages) == MAX_MESSAGES_PER_PANE
-    assert claude_messages == [f"message-{idx:02d}" for idx in range(5, 25)]
+    assert claude_messages == [f"message-{idx:02d}" for idx in range(24, 14, -1)]
     assert "stale message from old tmux server" not in claude_messages
 
     assert panes[1]["notifications"] == [
@@ -350,8 +351,11 @@ def test_collect_agent_panes_parses_schema_v1_hook_fixture(
 
     result = collect_agent_panes(history_path)
     panes = result["panes"]
-    assert [n["event_type"] for n in panes[0]["notifications"]] == ["approval", "complete"]
+    assert [n["event_type"] for n in panes[0]["notifications"]] == ["complete", "approval"]
     assert panes[0]["notifications"][0]["text"] == (
+        "✅ Work complete\nAll checks passed\ntmux-dashboard @ main (session 11112222)"
+    )
+    assert panes[0]["notifications"][1]["text"] == (
         "🔔 Approval needed\nReview A &amp; B &lt;plan&gt;\ntmux-dashboard @ main (session 11112222)"
     )
     assert panes[1]["notifications"] == [
@@ -424,7 +428,7 @@ def test_api_agents_requires_auth_supports_etag_and_leaks_no_paths_or_secrets(
     not REAL_NOTIFY_HOOK.is_file() or shutil.which("jq") is None or shutil.which("curl") is None,
     reason="real notify-slack.sh hook and jq/curl are required",
 )
-def test_api_agents_reads_real_notify_slack_hook_output_in_chronological_order(
+def test_api_agents_reads_real_notify_slack_hook_output_newest_first(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     received: List[dict[str, object]] = []
@@ -540,8 +544,8 @@ def test_api_agents_reads_real_notify_slack_hook_output_in_chronological_order(
         assert [p["pane_id"] for p in panes] == ["%10", "%20"]
 
         claude_notifs = panes[0]["notifications"]
-        assert [n["event_type"] for n in claude_notifs] == ["approval", "complete"]
-        assert [n["text"] for n in claude_notifs] == [received[0]["text"], received[2]["text"]]
+        assert [n["event_type"] for n in claude_notifs] == ["complete", "approval"]
+        assert [n["text"] for n in claude_notifs] == [received[2]["text"], received[0]["text"]]
         assert all(n["delivered"] is True for n in claude_notifs)
 
         codex_notifs = panes[1]["notifications"]

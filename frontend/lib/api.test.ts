@@ -488,7 +488,7 @@ describe("fetchAgentPanes", () => {
     const payload = {
       ok: true,
       tmux: { available: true, running: true, error: "" },
-      history: { status: "available", max_messages_per_pane: 20 },
+      history: { status: "available", max_messages_per_pane: 10 },
       panes: [
         {
           pane_id: "%3",
@@ -526,6 +526,7 @@ describe("fetchAgentPanes", () => {
     const first = await fetchAgentPanes();
     const second = await fetchAgentPanes();
 
+    expect(first.history.max_messages_per_pane).toBe(10);
     expect(first.panes).toHaveLength(1);
     expect(first.panes[0].notifications).toHaveLength(1);
     expect(second).toBe(first);
@@ -533,6 +534,22 @@ describe("fetchAgentPanes", () => {
       cache: "no-store",
       headers: { "If-None-Match": 'W/"a1"' },
     });
+  });
+
+  it("defaults max_messages_per_pane to 10 when omitted", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        jsonResponse({
+          ok: true,
+          tmux: { available: true, running: true, error: "" },
+          history: { status: "available" },
+          panes: [],
+        })
+      )
+    );
+    const result = await fetchAgentPanes();
+    expect(result.history.max_messages_per_pane).toBe(10);
   });
 
   it("throws unauthorized on 401", async () => {

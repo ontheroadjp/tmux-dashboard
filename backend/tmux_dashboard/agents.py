@@ -19,7 +19,7 @@ AgentKind = Literal["claude_code", "codex", "gemini", "agy"]
 HistoryStatus = Literal["available", "missing", "unreadable"]
 
 SUPPORTED_HISTORY_SCHEMA = 1
-MAX_MESSAGES_PER_PANE = 20
+MAX_MESSAGES_PER_PANE = 10
 # notify-slack.sh caps history.jsonl at 512 KiB; 2 MiB guards against misconfigured paths.
 MAX_HISTORY_FILE_BYTES = 2 * 1024 * 1024
 
@@ -329,10 +329,10 @@ def _group_notifications(
             }
         )
 
-    if max_messages_per_pane > 0:
-        for key, items in grouped.items():
-            if len(items) > max_messages_per_pane:
-                grouped[key] = items[-max_messages_per_pane:]
+    for key, items in grouped.items():
+        recent = items[-max_messages_per_pane:] if max_messages_per_pane > 0 else items
+        # history.jsonl is appended chronologically; reverse so callers receive newest first (#172).
+        grouped[key] = list(reversed(recent))
     return grouped
 
 
@@ -341,7 +341,7 @@ def collect_agent_panes(
     *,
     max_messages_per_pane: int = MAX_MESSAGES_PER_PANE,
 ) -> Dict[str, object]:
-    """Return running AI agent panes with their chronological Slack notification history.
+    """Return running AI agent panes with their reverse-chronological Slack notification history.
 
     Intentionally excludes pane_current_path, ps output, tmux_server_pid, and history_path
     from the API payload so host file paths and internal identifiers never leak (#170).
