@@ -30,6 +30,7 @@ docker compose -f docker/compose.yml --env-file docker/.env down
 | `Dockerfile.dockerignore` | build-context exclusions (picked up by BuildKit next to the Dockerfile) |
 | `compose.yml` | default service definition (bridge network, loopback-only port) |
 | `compose.host.yml` | opt-in override sharing the host PID and network namespaces |
+| `compose.notify-history.yml` | opt-in override bind-mounting the host `notify-history/` directory read-only |
 | `entrypoint.sh` | starts backend and frontend, exits when either stops |
 | `.env.example` | template for `docker/.env` (git-ignored) |
 
@@ -43,6 +44,8 @@ docker compose -f docker/compose.yml --env-file docker/.env down
 | `DASHBOARD_PANE_OUTPUT_COLOR_MODE` | unset | `plain`, `standard`, or `alacritty` |
 | `DASHBOARD_PANE_OUTPUT_COLOR` | `1` | Legacy fallback if no mode is selected. Set to `0` for plain text. |
 | `DASHBOARD_ALACRITTY_CONFIG` | unset | Container path to the Alacritty TOML file when using `alacritty` mode. |
+| `DASHBOARD_NOTIFY_HISTORY_PATH` | unset | Container path to `notify-slack.sh`'s `history.jsonl` (set automatically by `compose.notify-history.yml`). |
+| `NOTIFY_HISTORY_DIR` | unset | Host `notify-history/` directory for `compose.notify-history.yml` (e.g. `~/.local/state/claude-code-kit/notify-history`). |
 | `DASHBOARD_UID` / `DASHBOARD_GID` | `1000` | uid/gid of the host user owning the tmux server; the container user is remapped to it at build time |
 | `TMUX_VERSION` | `3.6` | tmux release built into the image; must match the host `tmux -V` |
 | `TMUX_SOCKET_DIR` | `/tmp/tmux-1000` | host socket directory (`/tmp/tmux-<uid>`, or under `$TMUX_TMPDIR`) |
@@ -51,6 +54,16 @@ docker compose -f docker/compose.yml --env-file docker/.env down
 For `alacritty` mode, use a Compose override to mount the host's Alacritty configuration and any imported themes read-only at paths resolvable inside the container. Set `DASHBOARD_ALACRITTY_CONFIG` to the main TOML's container path. Absolute imports need matching container paths and `~/` imports resolve under the backend user's container home. Run Compose `up -d` with the same env file and compose options to recreate the container after changing the settings.
 
 Changing `DASHBOARD_UID`, `DASHBOARD_GID` or `TMUX_VERSION` requires a rebuild (`--build`).
+
+## Optional: Slack notification history (`/agents`)
+
+By default the container does not mount host state directories, so `/agents` still lists running AI agent panes but reports that no notification history is available. To expose `core-toolkit-for-claude`'s `notify-slack.sh` history read-only inside the container, set `NOTIFY_HISTORY_DIR` in `docker/.env` to the existing host `notify-history/` directory (for example `/home/<user>/.local/state/claude-code-kit/notify-history`) and include `docker/compose.notify-history.yml`:
+
+```bash
+docker compose -f docker/compose.yml -f docker/compose.notify-history.yml --env-file docker/.env up -d
+```
+
+Mount the `notify-history/` directory rather than `history.jsonl` directly so atomic `os.replace` updates from the host remain visible inside the container. Ensure the host directory already exists before starting Compose so Docker does not create it as root.
 
 ## Optional: host PID and network namespaces
 
@@ -67,6 +80,8 @@ This sets `pid: host` and `network_mode: host`, which weakens container isolatio
 | Feature | default | with `compose.host.yml` |
 |---|---|---|
 | session / window / pane listing, key sending, pane output | yes | yes |
+| AI agent pane listing (`/agents`) | yes | yes |
+| Slack notification history (`/agents`) | with `compose.notify-history.yml` | with `compose.notify-history.yml` |
 | process info per pane (`ps`) | not available | yes |
 | SSH connections / tunnels | not available | yes (as the container user) |
 

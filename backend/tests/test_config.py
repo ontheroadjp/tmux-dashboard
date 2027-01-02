@@ -55,3 +55,24 @@ def test_palette_path(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     assert load_config().alacritty_config_path == tmp_path / "alacritty/alacritty.toml"
     monkeypatch.setenv("DASHBOARD_ALACRITTY_CONFIG", " custom.toml ")
     assert load_config().alacritty_config_path == Path("custom.toml")
+
+
+def test_notify_history_path_precedence(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    for key in ("DASHBOARD_NOTIFY_HISTORY_PATH", "CLAUDE_CODE_KIT_STATE_HOME", "XDG_STATE_HOME"):
+        monkeypatch.delenv(key, raising=False)
+
+    assert load_config().notify_history_path == Path(
+        "~/.local/state/claude-code-kit/notify-history/history.jsonl"
+    )
+
+    xdg_state = tmp_path / "xdg-state"
+    monkeypatch.setenv("XDG_STATE_HOME", str(xdg_state))
+    assert load_config().notify_history_path == xdg_state / "claude-code-kit/notify-history/history.jsonl"
+
+    kit_state = tmp_path / "kit-state"
+    monkeypatch.setenv("CLAUDE_CODE_KIT_STATE_HOME", str(kit_state))
+    assert load_config().notify_history_path == kit_state / "notify-history/history.jsonl"
+
+    explicit = tmp_path / "custom-history.jsonl"
+    monkeypatch.setenv("DASHBOARD_NOTIFY_HISTORY_PATH", f" {explicit} ")
+    assert load_config().notify_history_path == explicit

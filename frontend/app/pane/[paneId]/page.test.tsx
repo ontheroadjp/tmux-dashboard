@@ -2475,4 +2475,29 @@ describe("PanePage", () => {
       );
     });
   });
+
+  it("provides a navigation link to the AI Agents page in the pane switcher drawer", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "fetchSession").mockResolvedValue({ authenticated: true, user: "alice" });
+    vi.spyOn(api, "fetchPaneDetail").mockResolvedValue(createPaneDetail());
+    vi.spyOn(api, "fetchSessionWindows").mockResolvedValue(sampleSessionWindows);
+    vi.spyOn(api, "fetchSnapshot").mockResolvedValue({
+      allowed_actions: ["send_keys"],
+      tmux: { available: true, running: true, error: "", sessions: [] },
+      network: { listening_servers: [], ssh_connections: [], ssh_tunnels: [] },
+    });
+
+    render(
+      <DashboardThemeProvider>
+        <PanePage />
+      </DashboardThemeProvider>
+    );
+
+    await screen.findByText("plain output line");
+    await user.click(screen.getByRole("button", { name: "Open window and pane switcher" }));
+
+    const drawer = await screen.findByRole("presentation");
+    const agentsLink = within(drawer).getByRole("link", { name: "AI Agents" });
+    expect(agentsLink).toHaveAttribute("href", "/agents");
+  });
 });

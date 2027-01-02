@@ -1,0 +1,13 @@
+# Opt-in override: mount the host notify-history directory read-only so /agents
+# can show local Slack notification history without letting Docker create a
+# root-owned directory on hosts that do not use notify-slack.sh.
+# Mount the directory (not history.jsonl directly) so atomic os.replace updates
+# on the host remain visible inside the container.
+# Use together with compose.yml:
+#   docker compose -f docker/compose.yml -f docker/compose.notify-history.yml --env-file docker/.env up -d
+services:
+  tmux-dashboard:
+    environment:
+      DASHBOARD_NOTIFY_HISTORY_PATH: /run/notify-history/history.jsonl
+    volumes:
+      - "${NOTIFY_HISTORY_DIR:?set NOTIFY_HISTORY_DIR in docker/.env}:/run/notify-history:ro"

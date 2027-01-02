@@ -28,6 +28,7 @@ import CloseIcon from "@mui/icons-material/Close";
 import HomeIcon from "@mui/icons-material/Home";
 import PushPinIcon from "@mui/icons-material/PushPin";
 import PushPinOutlinedIcon from "@mui/icons-material/PushPinOutlined";
+import SmartToyIcon from "@mui/icons-material/SmartToy";
 import { DASHBOARD_SESSION_NAME } from "../../../lib/api";
 import { isPanePinned, type PinnedPane } from "../../../lib/pinned-panes";
 import { isRecognizedShell } from "../../../lib/shell";
@@ -338,6 +339,15 @@ export function PaneSwitcherDrawer({
         <Box sx={{ px: 2, py: 1 }}>
           <Button component={Link} href="/" fullWidth startIcon={<HomeIcon />} sx={{ justifyContent: "flex-start" }}>
             トップページ
+          </Button>
+          <Button
+            component={Link}
+            href="/agents"
+            fullWidth
+            startIcon={<SmartToyIcon />}
+            sx={{ justifyContent: "flex-start" }}
+          >
+            AI Agents
           </Button>
         </Box>
 
