@@ -1,6 +1,7 @@
 import type { TerminalPalette } from "./terminal-colors";
 
 const DEFAULT_LOGIN_EXPIRES_IN_SECONDS = 86400;
+const DEFAULT_MAX_MESSAGES_PER_PANE = 10;
 
 export const DASHBOARD_SESSION_NAME = "tmux-dashboard";
 export const PANE_LIMIT_EXCEEDED_CODE = "PANE_LIMIT_EXCEEDED";
@@ -360,7 +361,9 @@ function parseAgentPanesResponse(raw: unknown): AgentPanesResponse {
     history: {
       status: isHistoryStatus(history.status) ? history.status : "missing",
       max_messages_per_pane:
-        typeof history.max_messages_per_pane === "number" ? history.max_messages_per_pane : 20,
+        typeof history.max_messages_per_pane === "number"
+          ? history.max_messages_per_pane
+          : DEFAULT_MAX_MESSAGES_PER_PANE,
     },
     panes,
   };

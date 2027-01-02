@@ -16,7 +16,7 @@ describe("GET /api/agents route handler", () => {
         JSON.stringify({
           ok: true,
           tmux: { available: true, running: true, error: "" },
-          history: { status: "available", max_messages_per_pane: 20 },
+          history: { status: "available", max_messages_per_pane: 10 },
           panes: [],
         }),
         { status: 200, headers: { "content-type": "application/json", ETag: 'W/"abc"' } }
